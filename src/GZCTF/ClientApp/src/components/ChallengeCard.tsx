@@ -162,8 +162,34 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
       )}
       {solved && agentSolved && !isFrozen && (
         <Tooltip.Floating position="bottom" label="手工 + AI 双解出">
-          <Center className={cx(classes.flag, classes.flagSilver)}>
-            <Icon size={1} path={mdiFlag} />
+          <Center className={classes.flag}>
+            <svg viewBox="0 0 24 24" className={classes.silverFlagIcon}>
+              <defs>
+                <linearGradient
+                  id={`silver-flag-${challenge.id}`}
+                  x1="-50%"
+                  y1="0%"
+                  x2="150%"
+                  y2="100%"
+                >
+                  <stop offset="0%" stopColor="#94a3b8" />
+                  <stop offset="25%" stopColor="#e2e8f0" />
+                  <stop offset="45%" stopColor="#ffffff" />
+                  <stop offset="60%" stopColor="#cbd5e1" />
+                  <stop offset="80%" stopColor="#64748b" />
+                  <stop offset="100%" stopColor="#f8fafc" />
+                  <animateTransform
+                    attributeName="gradientTransform"
+                    type="translate"
+                    from="-0.6 0"
+                    to="0.6 0"
+                    dur="2.4s"
+                    repeatCount="indefinite"
+                  />
+                </linearGradient>
+              </defs>
+              <path d={mdiFlag} fill={`url(#silver-flag-${challenge.id})`} />
+            </svg>
           </Center>
         </Tooltip.Floating>
       )}
