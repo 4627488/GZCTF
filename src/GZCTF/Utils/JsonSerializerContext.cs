@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using GZCTF.Models.Internal;
 using GZCTF.Models.Request.Account;
 using GZCTF.Models.Request.Admin;
+using GZCTF.Models.Request.Agent;
 using GZCTF.Models.Request.Edit;
 using GZCTF.Models.Request.Game;
 using GZCTF.Models.Request.Info;
@@ -65,6 +66,15 @@ namespace GZCTF.Utils;
 [JsonSerializable(typeof(ApiToken))]
 [JsonSerializable(typeof(ApiTokenResponse))]
 [JsonSerializable(typeof(ApiToken[]))]
+[JsonSerializable(typeof(AgentTraceEventModel))]
+[JsonSerializable(typeof(AgentRunSummaryModel))]
+[JsonSerializable(typeof(AgentRunSummaryModel[]))]
+[JsonSerializable(typeof(AgentRunDetailModel))]
+[JsonSerializable(typeof(TeamAgentConfigModel))]
+[JsonSerializable(typeof(TeamAgentToolModel))]
+[JsonSerializable(typeof(TeamAgentToolModel[]))]
+[JsonSerializable(typeof(RunnerChallengeActionResponse))]
+[JsonSerializable(typeof(RunnerSubmitFlagResponse))]
 internal sealed partial class AppJsonSerializerContext : JsonSerializerContext;
 
 public class DateTimeOffsetJsonConverter : JsonConverter<DateTimeOffset>
