@@ -10,7 +10,7 @@ namespace GZCTF.Controllers;
 /// <summary>
 /// Admin APIs for auditing all Agent runs, traces, prompts, and tools in a game
 /// </summary>
-[RequireAdmin]
+[RequireMonitor]
 [ApiController]
 [Route("api/admin/games/{id:int}/agent")]
 [Produces(MediaTypeNames.Application.Json)]

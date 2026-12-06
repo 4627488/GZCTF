@@ -28,8 +28,8 @@ public class AgentHub(AppDbContext dbContext, UserManager<UserInfo> userManager)
         if (run is null)
             return false;
 
-        var isAdmin = user.Role >= Role.Admin;
-        if (!isAdmin)
+        var isMonitor = user.Role >= Role.Monitor;
+        if (!isMonitor)
         {
             var isMember = await dbContext.UserParticipations
                 .AsNoTracking()
