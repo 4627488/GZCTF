@@ -160,19 +160,25 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
           className={classes.icon}
         />
       )}
-      {solved && !isFrozen && (
+      {solved && agentSolved && !isFrozen && (
+        <Tooltip.Floating position="bottom" label="手工 + AI 双解出">
+          <Center className={cx(classes.flag, classes.flagSilver)}>
+            <Icon size={1} path={mdiFlag} />
+          </Center>
+        </Tooltip.Floating>
+      )}
+      {solved && !agentSolved && !isFrozen && (
         <Tooltip.Floating position="bottom" label="手工已解出">
           <Center className={classes.flag}>
             <Icon size={1} path={mdiFlag} />
           </Center>
         </Tooltip.Floating>
       )}
-      {agentSolved && !isFrozen && (
+      {!solved && agentSolved && !isFrozen && (
         <Tooltip.Floating position="bottom" label="AI 已解出">
           <Center
             className={classes.flag}
             style={{
-              right: solved ? 34 : 0,
               backgroundColor: alpha(theme.colors.violet[colorScheme === 'dark' ? 5 : 6], 0.85),
               color: theme.white,
             }}
