@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GZCTF.Integration.Test.Base;
+using GZCTF.Models;
 using GZCTF.Models.Data;
 using GZCTF.Models.Request.Account;
 using GZCTF.Models.Request.Edit;
@@ -11,6 +12,7 @@ using GZCTF.Models.Request.Game;
 using GZCTF.Repositories.Interface;
 using GZCTF.Services.Cache;
 using GZCTF.Utils;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NPOI.SS.UserModel;
 using Xunit;
@@ -408,6 +410,63 @@ public class ScoreboardCalculationTests(GZCTFApplicationFactory factory, ITestOu
 
         Assert.True(itemB.LastSubmissionTime <= itemA.LastSubmissionTime,
             "Ineligible submissions should not push LastSubmissionTime forward for ranking.");
+    }
+
+    [Fact]
+    public async Task Scoreboard_AtAndAfterFreeze_AcceptsButDoesNotScore()
+    {
+        var game = await CreateGameWithBloodBonus("Freeze boundary", packBloods(1.5f, 1.3f, 1.1f));
+        var challenge = await CreateDynamicChallenge(game.Id, "Frozen challenge", "flag{freeze}", 1000, 0.4, 1);
+        var teams = await CreateMultipleTeams(3, "Freeze");
+        foreach (var team in teams)
+            await JoinGameAndSolve(team, game.Id, [(challenge.Id, challenge.Flag)]);
+
+        var ids = teams.Select(team => team.team.Id).ToArray();
+        await FlushScoreboardCache(game.Id);
+        await GetScoreboard(teams[0].client, game.Id, ids,
+            readiness: snapshot => ids.All(id => snapshot.GetTeam(id).SolvedChallenges.Count == 1));
+
+        // Use explicit persisted times rather than sleeps, so the equality case is exact.
+        var freeze = game.Start.AddMinutes(1);
+        freeze = new DateTimeOffset(freeze.Ticks - freeze.Ticks % TimeSpan.TicksPerSecond, TimeSpan.Zero);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var row = await db.GameChallenges.SingleAsync(c => c.Id == challenge.Id);
+            row.ScoreFreezeTimeUtc = freeze;
+
+            var submissions = await db.FirstSolves
+                .Where(f => f.ChallengeId == challenge.Id)
+                .Select(f => new { f.Participation.TeamId, f.Submission })
+                .ToDictionaryAsync(f => f.TeamId, f => f.Submission);
+            submissions[ids[0]].SubmitTimeUtc = freeze.AddSeconds(-1);
+            submissions[ids[1]].SubmitTimeUtc = freeze;
+            submissions[ids[2]].SubmitTimeUtc = freeze.AddSeconds(1);
+            await db.SaveChangesAsync();
+        }
+
+        await FlushScoreboardCache(game.Id);
+        var scoreboard = await GetScoreboard(teams[0].client, game.Id, ids,
+            readiness: snapshot => snapshot.GetTeam(ids[1]).SolvedChallenges.Any(s => s.Type == SubmissionType.Late));
+        var info = scoreboard.GetChallenge(challenge.Id);
+        Assert.Equal(1000, info.Score);
+        Assert.Equal(1, info.SolvedCount);
+        Assert.Equal(ids[0], Assert.Single(info.Bloods).Id);
+
+        var early = scoreboard.GetTeam(ids[0]);
+        Assert.Equal(1500, early.Score);
+        Assert.Equal(SubmissionType.FirstBlood, Assert.Single(early.SolvedChallenges).Type);
+        Assert.Equal(freeze.AddSeconds(-1), early.LastSubmissionTime);
+
+        foreach (var id in ids.Skip(1))
+        {
+            var late = scoreboard.GetTeam(id);
+            var result = Assert.Single(late.SolvedChallenges);
+            Assert.Equal(SubmissionType.Late, result.Type);
+            Assert.Equal(0, result.Score);
+            Assert.Equal(0, late.Score);
+            Assert.True(late.LastSubmissionTime < freeze);
+        }
     }
 
     /// <summary>
