@@ -114,6 +114,23 @@ public class AgentRunDetailModel : AgentRunSummaryModel
     public List<AgentTraceEventModel> Events { get; set; } = [];
 }
 
+public class AdminAgentRunSummaryModel : AgentRunSummaryModel
+{
+    public string ChallengeTitle { get; set; } = string.Empty;
+    public int ParticipationId { get; set; }
+    public int TeamId { get; set; }
+    public string TeamName { get; set; } = string.Empty;
+    public string? TriggeredByUserName { get; set; }
+    public int EventCount { get; set; }
+}
+
+public class AdminAgentRunDetailModel : AdminAgentRunSummaryModel
+{
+    public string SystemPrompt { get; set; } = string.Empty;
+    public List<TeamAgentToolModel> Tools { get; set; } = [];
+    public List<AgentTraceEventModel> Events { get; set; } = [];
+}
+
 #region Internal Runner Contract DTOs
 
 public class RunnerWasmDescribeResponse

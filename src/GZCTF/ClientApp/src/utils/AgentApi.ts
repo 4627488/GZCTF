@@ -57,6 +57,21 @@ export interface AgentRunDetailModel extends AgentRunSummaryModel {
   events: AgentTraceEventModel[]
 }
 
+export interface AdminAgentRunSummaryModel extends AgentRunSummaryModel {
+  challengeTitle: string
+  participationId: number
+  teamId: number
+  teamName: string
+  triggeredByUserName?: string | null
+  eventCount: number
+}
+
+export interface AdminAgentRunDetailModel extends AdminAgentRunSummaryModel {
+  systemPrompt: string
+  tools: TeamAgentToolModel[]
+  events: AgentTraceEventModel[]
+}
+
 export const agentApi = {
   getConfig: (gameId: number) =>
     axios.get<TeamAgentConfigModel>(`/api/game/${gameId}/agent/config`).then((r) => r.data),
@@ -105,6 +120,15 @@ export const agentApi = {
 
   getAgentScoreboard: (gameId: number) =>
     axios.get<ScoreboardModel>(`/api/game/${gameId}/scoreboard`, { params: { agentOnly: true } }).then((r) => r.data),
+
+  adminListRuns: (gameId: number, params?: { status?: string; keyword?: string; count?: number; skip?: number }) =>
+    axios.get<AdminAgentRunSummaryModel[]>(`/api/admin/games/${gameId}/agent/runs`, { params }).then((r) => r.data),
+
+  adminGetRunDetail: (gameId: number, runId: string) =>
+    axios.get<AdminAgentRunDetailModel>(`/api/admin/games/${gameId}/agent/runs/${runId}`).then((r) => r.data),
+
+  adminCancelRun: (gameId: number, runId: string) =>
+    axios.post(`/api/admin/games/${gameId}/agent/runs/${runId}/cancel`),
 }
 
 export function createAgentHubConnection(): HubConnection {

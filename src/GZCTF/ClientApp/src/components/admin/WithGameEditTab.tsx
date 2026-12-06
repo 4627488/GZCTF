@@ -5,6 +5,7 @@ import {
   mdiFileDocumentCheckOutline,
   mdiFlagOutline,
   mdiKeyboardBackspace,
+  mdiRobotOutline,
   mdiTagOutline,
   mdiTextBoxOutline,
 } from '@mdi/js'
@@ -44,6 +45,7 @@ export const WithGameEditTab: FC<GameEditTabProps> = ({
     { icon: mdiTagOutline, title: t('admin.tab.games.divisions'), path: 'divisions' },
     { icon: mdiAccountGroupOutline, title: t('admin.tab.games.review'), path: 'review' },
     { icon: mdiFileDocumentCheckOutline, title: t('admin.tab.games.writeups'), path: 'writeups' },
+    { icon: mdiRobotOutline, title: 'Agent 轨迹', path: 'agent' },
   ]
 
   const getTab = (path: string) => pages.find((page) => path.includes(page.path))
