@@ -21,6 +21,8 @@ pub struct RunnerToolSpec {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StartRunRequest {
     pub run_id: Uuid,
+    #[serde(default)]
+    pub user_id: Option<String>,
     pub callback_base_url: String,
     pub llm_base_url: String,
     pub llm_api_key: String,

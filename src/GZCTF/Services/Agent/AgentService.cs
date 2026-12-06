@@ -301,6 +301,7 @@ public class AgentService(
         var request = new RunnerStartRunRequest
         {
             RunId = run.Id,
+            UserId = $"gzctf-part-{participation.Id}",
             CallbackBaseUrl = callbackBase,
             LlmBaseUrl = p.LlmBaseUrl,
             LlmApiKey = p.LlmApiKey,

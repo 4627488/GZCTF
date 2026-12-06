@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -27,9 +27,26 @@ struct StreamedToolCall {
     arguments: String,
 }
 
+fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    matches!(
+        status.as_u16(),
+        429 | 500 | 502 | 503 | 504 | 529
+    )
+}
+
 pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: CancellationToken) {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(120))
+    // DeepSeek best practice:
+    // - Do NOT set a short whole-request timeout for streaming (reasoning + keep-alive queue can exceed 2 min).
+    // - Use connect_timeout + per-chunk read_timeout, bounded overall by the run's wall-clock deadline.
+    let llm_client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(180))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+
+    let cb_client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(30))
         .build()
         .unwrap_or_else(|_| reqwest::Client::new());
 
@@ -43,7 +60,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
     let mut completion_tokens = 0i32;
 
     let post_status = |status: &str, turns: i32, pt: i32, ct: i32, err: Option<String>| {
-        let client = client.clone();
+        let client = cb_client.clone();
         let url = format!("{}/api/internal/agent/runs/{}/status", cb_base, run_id);
         let secret = runner_secret.clone();
         let body = StatusCallbackRequest {
@@ -70,7 +87,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                       tool_call_id: Option<String>,
                       tool_args_json: Option<String>,
                       persist: bool| {
-        let client = client.clone();
+        let client = cb_client.clone();
         let url = format!("{}/api/internal/agent/runs/{}/events", cb_base, run_id);
         let secret = runner_secret.clone();
         let body = TraceCallbackRequest {
@@ -106,7 +123,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
 
     if req.has_attachment {
         if let (Some(att_url), Some(att_dir)) = (&req.attachment_url, &attachments_path) {
-            match client
+            match cb_client
                 .get(att_url)
                 .header("X-Runner-Secret", &runner_secret)
                 .send()
@@ -128,10 +145,11 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
         }
     }
 
-    // 2. Download team's enabled WASM tools
-    let mut loaded_tools: HashMap<String, LoadedTool> = HashMap::new();
+    // 2. Download team's enabled WASM tools into a deterministic BTreeMap
+    //    (stable tool ordering maximizes DeepSeek automatic KV Context Caching hits)
+    let mut loaded_tools: BTreeMap<String, LoadedTool> = BTreeMap::new();
     for spec in &req.tools {
-        match client
+        match cb_client
             .get(&spec.wasm_url)
             .header("X-Runner-Secret", &runner_secret)
             .send()
@@ -157,7 +175,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
         }
     }
 
-    // 3. Build OpenAI tool definitions (2 built-ins + user WASM tools)
+    // 3. Build deterministic OpenAI/DeepSeek tool definitions (2 built-ins + sorted user WASM tools)
     let mut openai_tools: Vec<Value> = vec![
         json!({
             "type": "function",
@@ -220,6 +238,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
 
     let mut allowed_target: Option<(String, u16)> = None;
     let llm_url = format!("{}/chat/completions", req.llm_base_url.trim_end_matches('/'));
+    let is_thinking_model = req.llm_model.to_lowercase().contains("reasoner");
 
     seq += 1;
     post_event(
@@ -237,7 +256,8 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
     )
     .await;
 
-    // 4. Tiny Agent Loop
+    // 4. Tiny Agent Loop (DeepSeek best practices: reasoning_content pass-back, keep-alive SSE,
+    //    429/5xx exponential backoff, user_id traffic isolation, deterministic prefix caching)
     for turn in 1..=req.max_turns {
         if cancel.is_cancelled() {
             post_status("Cancelled", turns, prompt_tokens, completion_tokens, None).await;
@@ -258,56 +278,158 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
         }
 
         turns = turn as i32;
-        let payload = json!({
+        let mut payload = json!({
             "model": req.llm_model,
             "messages": messages,
             "tools": openai_tools,
+            "max_tokens": 8192,
             "stream": true,
             "stream_options": { "include_usage": true }
         });
 
-        let llm_resp = tokio::select! {
-            _ = cancel.cancelled() => {
+        // DeepSeek per-team concurrency isolation (ASCII identifier, no PII)
+        if let Some(uid) = &req.user_id {
+            if !uid.is_empty() {
+                payload["user_id"] = Value::String(uid.clone());
+            }
+        }
+
+        // Send LLM request with exponential backoff on 429 / 5xx / transient network errors
+        let mut resp_opt = None;
+        let mut last_err = String::new();
+        const MAX_RETRIES: u32 = 3;
+
+        for attempt in 0..=MAX_RETRIES {
+            if cancel.is_cancelled() {
                 post_status("Cancelled", turns, prompt_tokens, completion_tokens, None).await;
                 return;
             }
-            res = client
+            if Instant::now() >= deadline {
+                seq += 1;
+                post_event(seq, "error", "Run timed out.".to_string(), None, None, None, true).await;
+                post_status(
+                    "Timeout",
+                    turns,
+                    prompt_tokens,
+                    completion_tokens,
+                    Some("Run timed out.".to_string()),
+                )
+                .await;
+                return;
+            }
+
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let send_fut = llm_client
                 .post(&llm_url)
                 .bearer_auth(&req.llm_api_key)
                 .json(&payload)
-                .send() => res,
-        };
+                .send();
 
-        let resp = match llm_resp {
-            Ok(r) if r.status().is_success() => r,
-            Ok(r) => {
-                let status = r.status();
-                let body = r.text().await.unwrap_or_default();
-                let err_msg = format!("LLM API error ({}): {}", status, body);
+            let llm_resp = tokio::select! {
+                _ = cancel.cancelled() => {
+                    post_status("Cancelled", turns, prompt_tokens, completion_tokens, None).await;
+                    return;
+                }
+                res = tokio::time::timeout(remaining, send_fut) => res,
+            };
+
+            match llm_resp {
+                Ok(Ok(r)) if r.status().is_success() => {
+                    resp_opt = Some(r);
+                    break;
+                }
+                Ok(Ok(r)) if is_retryable_status(r.status()) && attempt < MAX_RETRIES => {
+                    let status = r.status();
+                    let retry_after = r
+                        .headers()
+                        .get("retry-after")
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(1u64 << (attempt + 1))
+                        .min(15);
+                    let body = r.text().await.unwrap_or_default();
+                    warn!(
+                        "DeepSeek API returned {} (attempt {}/{}), retrying in {}s: {}",
+                        status,
+                        attempt + 1,
+                        MAX_RETRIES + 1,
+                        retry_after,
+                        body
+                    );
+                    last_err = format!("LLM API error ({}): {}", status, body);
+                    tokio::select! {
+                        _ = cancel.cancelled() => {
+                            post_status("Cancelled", turns, prompt_tokens, completion_tokens, None).await;
+                            return;
+                        }
+                        _ = tokio::time::sleep(Duration::from_secs(retry_after)) => {}
+                    }
+                }
+                Ok(Ok(r)) => {
+                    let status = r.status();
+                    let body = r.text().await.unwrap_or_default();
+                    last_err = format!("LLM API error ({}): {}", status, body);
+                    break;
+                }
+                Ok(Err(e)) if attempt < MAX_RETRIES => {
+                    let backoff = (1u64 << (attempt + 1)).min(15);
+                    warn!(
+                        "LLM network error (attempt {}/{}), retrying in {}s: {}",
+                        attempt + 1,
+                        MAX_RETRIES + 1,
+                        backoff,
+                        e
+                    );
+                    last_err = format!("LLM request failed: {}", e);
+                    tokio::select! {
+                        _ = cancel.cancelled() => {
+                            post_status("Cancelled", turns, prompt_tokens, completion_tokens, None).await;
+                            return;
+                        }
+                        _ = tokio::time::sleep(Duration::from_secs(backoff)) => {}
+                    }
+                }
+                Ok(Err(e)) => {
+                    last_err = format!("LLM request failed: {}", e);
+                    break;
+                }
+                Err(_) => {
+                    last_err = "Run timed out waiting for LLM response.".to_string();
+                    seq += 1;
+                    post_event(seq, "error", last_err.clone(), None, None, None, true).await;
+                    post_status("Timeout", turns, prompt_tokens, completion_tokens, Some(last_err)).await;
+                    return;
+                }
+            }
+        }
+
+        let resp = match resp_opt {
+            Some(r) => r,
+            None => {
                 seq += 1;
-                post_event(seq, "error", err_msg.clone(), None, None, None, true).await;
-                post_status("Failed", turns, prompt_tokens, completion_tokens, Some(err_msg)).await;
+                post_event(seq, "error", last_err.clone(), None, None, None, true).await;
+                post_status("Failed", turns, prompt_tokens, completion_tokens, Some(last_err)).await;
                 return;
             }
-            Err(e) => {
-                let err_msg = format!("LLM request failed: {}", e);
-                seq += 1;
-                post_event(seq, "error", err_msg.clone(), None, None, None, true).await;
-                post_status("Failed", turns, prompt_tokens, completion_tokens, Some(err_msg)).await;
-                return;
-            }
         };
 
-        // Stream SSE chunks
+        // Stream SSE chunks (safely ignoring DeepSeek `: keep-alive` comment lines)
         let mut thinking_acc = String::new();
         let mut content_acc = String::new();
         let mut tool_calls_map: HashMap<usize, StreamedToolCall> = HashMap::new();
+        let mut finish_reason: Option<String> = None;
         let mut sse_buf = String::new();
         let mut last_flush = Instant::now();
         let mut stream = resp.bytes_stream();
 
         while let Some(chunk_res) = tokio::select! {
             _ = cancel.cancelled() => None,
+            _ = tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)) => {
+                seq += 1;
+                post_event(seq, "error", "Run timed out during LLM stream.".to_string(), None, None, None, true).await;
+                post_status("Timeout", turns, prompt_tokens, completion_tokens, Some("Run timed out.".to_string())).await;
+                return;
+            }
             item = stream.next() => item,
         } {
             let chunk = match chunk_res {
@@ -323,6 +445,10 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                 let line = sse_buf[..pos].trim().to_string();
                 sse_buf.drain(..=pos);
 
+                // Explicitly ignore empty lines and SSE comment lines such as DeepSeek `: keep-alive`
+                if line.is_empty() || line.starts_with(':') {
+                    continue;
+                }
                 if !line.starts_with("data:") {
                     continue;
                 }
@@ -341,30 +467,34 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                         }
                     }
 
-                    if let Some(delta) = v
-                        .get("choices")
-                        .and_then(|c| c.get(0))
-                        .and_then(|c| c.get("delta"))
-                    {
-                        if let Some(r) = delta.get("reasoning_content").and_then(|x| x.as_str()) {
-                            thinking_acc.push_str(r);
+                    if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
+                        if let Some(fr) = choice.get("finish_reason").and_then(|x| x.as_str()) {
+                            finish_reason = Some(fr.to_string());
                         }
-                        if let Some(c) = delta.get("content").and_then(|x| x.as_str()) {
-                            content_acc.push_str(c);
-                        }
-                        if let Some(tcs) = delta.get("tool_calls").and_then(|x| x.as_array()) {
-                            for tc in tcs {
-                                let idx = tc.get("index").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
-                                let entry = tool_calls_map.entry(idx).or_default();
-                                if let Some(id) = tc.get("id").and_then(|x| x.as_str()) {
-                                    entry.id.push_str(id);
-                                }
-                                if let Some(f) = tc.get("function") {
-                                    if let Some(name) = f.get("name").and_then(|x| x.as_str()) {
-                                        entry.name.push_str(name);
+                        if let Some(delta) = choice.get("delta") {
+                            if let Some(r) = delta.get("reasoning_content").and_then(|x| x.as_str()) {
+                                thinking_acc.push_str(r);
+                            }
+                            if let Some(c) = delta.get("content").and_then(|x| x.as_str()) {
+                                content_acc.push_str(c);
+                            }
+                            if let Some(tcs) = delta.get("tool_calls").and_then(|x| x.as_array()) {
+                                for tc in tcs {
+                                    let idx =
+                                        tc.get("index").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+                                    let entry = tool_calls_map.entry(idx).or_default();
+                                    if let Some(id) = tc.get("id").and_then(|x| x.as_str()) {
+                                        entry.id.push_str(id);
                                     }
-                                    if let Some(args) = f.get("arguments").and_then(|x| x.as_str()) {
-                                        entry.arguments.push_str(args);
+                                    if let Some(f) = tc.get("function") {
+                                        if let Some(name) = f.get("name").and_then(|x| x.as_str()) {
+                                            entry.name.push_str(name);
+                                        }
+                                        if let Some(args) =
+                                            f.get("arguments").and_then(|x| x.as_str())
+                                        {
+                                            entry.arguments.push_str(args);
+                                        }
                                     }
                                 }
                             }
@@ -377,10 +507,28 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
             if last_flush.elapsed() >= Duration::from_millis(250) {
                 last_flush = Instant::now();
                 if !thinking_acc.is_empty() {
-                    post_event(seq + 1, "thinking_delta", thinking_acc.clone(), None, None, None, false).await;
+                    post_event(
+                        seq + 1,
+                        "thinking_delta",
+                        thinking_acc.clone(),
+                        None,
+                        None,
+                        None,
+                        false,
+                    )
+                    .await;
                 }
                 if !content_acc.is_empty() {
-                    post_event(seq + 2, "assistant_delta", content_acc.clone(), None, None, None, false).await;
+                    post_event(
+                        seq + 2,
+                        "assistant_delta",
+                        content_acc.clone(),
+                        None,
+                        None,
+                        None,
+                        false,
+                    )
+                    .await;
                 }
             }
         }
@@ -399,7 +547,21 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
             post_event(seq, "assistant", content_acc.clone(), None, None, None, true).await;
         }
 
-        // Sort tool calls by index
+        if finish_reason.as_deref() == Some("length") {
+            seq += 1;
+            post_event(
+                seq,
+                "status",
+                "Warning: LLM response hit max_tokens length limit.".to_string(),
+                None,
+                None,
+                None,
+                true,
+            )
+            .await;
+        }
+
+        // Sort tool calls by index (DeepSeek supports parallel tool calls by default)
         let mut indices: Vec<usize> = tool_calls_map.keys().copied().collect();
         indices.sort_unstable();
         let tool_calls: Vec<StreamedToolCall> = indices
@@ -409,12 +571,15 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
 
         // Append assistant message to conversation history
         if tool_calls.is_empty() {
-            messages.push(json!({
+            let mut assistant_msg = json!({
                 "role": "assistant",
                 "content": content_acc
-            }));
+            });
+            if !thinking_acc.is_empty() || is_thinking_model {
+                assistant_msg["reasoning_content"] = Value::String(thinking_acc.clone());
+            }
+            messages.push(assistant_msg);
             post_status("Running", turns, prompt_tokens, completion_tokens, None).await;
-            // Agent stopped calling tools without solving
             seq += 1;
             post_event(
                 seq,
@@ -426,7 +591,14 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                 true,
             )
             .await;
-            post_status("Failed", turns, prompt_tokens, completion_tokens, Some("Agent stopped without solving.".to_string())).await;
+            post_status(
+                "Failed",
+                turns,
+                prompt_tokens,
+                completion_tokens,
+                Some("Agent stopped without solving.".to_string()),
+            )
+            .await;
             return;
         }
 
@@ -444,13 +616,19 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
             })
             .collect();
 
-        messages.push(json!({
+        // DeepSeek Thinking Mode requirement: MUST pass back `reasoning_content` on assistant
+        // messages in multi-turn tool-call loops (otherwise DeepSeek returns HTTP 400).
+        let mut assistant_msg = json!({
             "role": "assistant",
-            "content": if content_acc.is_empty() { Value::Null } else { Value::String(content_acc.clone()) },
+            "content": content_acc,
             "tool_calls": tc_json
-        }));
+        });
+        if !thinking_acc.is_empty() || is_thinking_model {
+            assistant_msg["reasoning_content"] = Value::String(thinking_acc.clone());
+        }
+        messages.push(assistant_msg);
 
-        // Execute tool calls
+        // Execute tool calls (supports parallel tool calls emitted in one turn)
         for tc in tool_calls {
             seq += 1;
             post_event(
@@ -466,7 +644,8 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
 
             let tool_result_str = match tc.name.as_str() {
                 "challenge_control" => {
-                    let parsed: Value = serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
+                    let parsed: Value =
+                        serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
                     let action = parsed
                         .get("action")
                         .and_then(|v| v.as_str())
@@ -474,7 +653,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                         .to_string();
 
                     let url = format!("{}/api/internal/agent/runs/{}/challenge", cb_base, run_id);
-                    match client
+                    match cb_client
                         .post(&url)
                         .header("X-Runner-Secret", &runner_secret)
                         .json(&ChallengeActionRequest { action })
@@ -485,7 +664,9 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                             match resp.json::<ChallengeActionResponse>().await {
                                 Ok(info) => {
                                     if info.container_running {
-                                        if let (Some(h), Some(p)) = (&info.target_host, info.target_port) {
+                                        if let (Some(h), Some(p)) =
+                                            (&info.target_host, info.target_port)
+                                        {
                                             allowed_target = Some((h.clone(), p));
                                         }
                                     } else {
@@ -493,15 +674,21 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                                     }
                                     serde_json::to_string_pretty(&info).unwrap_or_default()
                                 }
-                                Err(e) => format!("{{\"error\":\"Failed to parse challenge response: {}\"}}", e),
+                                Err(e) => format!(
+                                    "{{\"error\":\"Failed to parse challenge response: {}\"}}",
+                                    e
+                                ),
                             }
                         }
-                        Ok(resp) => format!("{{\"error\":\"Challenge control HTTP {}\"}}", resp.status()),
+                        Ok(resp) => {
+                            format!("{{\"error\":\"Challenge control HTTP {}\"}}", resp.status())
+                        }
                         Err(e) => format!("{{\"error\":\"Challenge control failed: {}\"}}", e),
                     }
                 }
                 "submit_flag" => {
-                    let parsed: Value = serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
+                    let parsed: Value =
+                        serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
                     let flag = parsed
                         .get("flag")
                         .and_then(|v| v.as_str())
@@ -509,7 +696,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                         .to_string();
 
                     let url = format!("{}/api/internal/agent/runs/{}/submit", cb_base, run_id);
-                    match client
+                    match cb_client
                         .post(&url)
                         .header("X-Runner-Secret", &runner_secret)
                         .json(&SubmitFlagRequest { flag })
@@ -533,12 +720,22 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                                         )
                                         .await;
                                         info!("AgentRun {} SOLVED in {} turns", run_id, turns);
-                                        post_status("Solved", turns, prompt_tokens, completion_tokens, None).await;
+                                        post_status(
+                                            "Solved",
+                                            turns,
+                                            prompt_tokens,
+                                            completion_tokens,
+                                            None,
+                                        )
+                                        .await;
                                         return;
                                     }
                                     res_str
                                 }
-                                Err(e) => format!("{{\"error\":\"Failed to parse submit response: {}\"}}", e),
+                                Err(e) => format!(
+                                    "{{\"error\":\"Failed to parse submit response: {}\"}}",
+                                    e
+                                ),
                             }
                         }
                         Ok(resp) => format!("{{\"error\":\"Submit flag HTTP {}\"}}", resp.status()),
@@ -571,7 +768,10 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                             Ok(Ok(Ok(output))) => output,
                             Ok(Ok(Err(e))) => format!("{{\"error\":\"WASM tool error: {}\"}}", e),
                             Ok(Err(e)) => format!("{{\"error\":\"WASM task panicked: {}\"}}", e),
-                            Err(_) => "{\"error\":\"WASM tool execution timed out (20s limit)\"}".to_string(),
+                            Err(_) => {
+                                "{\"error\":\"WASM tool execution timed out (20s limit)\"}"
+                                    .to_string()
+                            }
                         }
                     } else {
                         format!("{{\"error\":\"Unknown tool '{}'\"}}", custom_name)
@@ -617,7 +817,10 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
         turns,
         prompt_tokens,
         completion_tokens,
-        Some(format!("Reached maximum turns ({}) without solving.", req.max_turns)),
+        Some(format!(
+            "Reached maximum turns ({}) without solving.",
+            req.max_turns
+        )),
     )
     .await;
 }

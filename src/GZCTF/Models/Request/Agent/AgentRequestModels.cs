@@ -151,6 +151,9 @@ public class RunnerStartRunRequest
     [JsonPropertyName("run_id")]
     public Guid RunId { get; set; }
 
+    [JsonPropertyName("user_id")]
+    public string? UserId { get; set; }
+
     [JsonPropertyName("callback_base_url")]
     public string CallbackBaseUrl { get; set; } = string.Empty;
 
