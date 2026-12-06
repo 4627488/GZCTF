@@ -3,7 +3,10 @@ using GZCTF.Models;
 using GZCTF.Models.Data;
 using GZCTF.Utils;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -15,6 +18,57 @@ namespace GZCTF.Integration.Test.Tests.Database;
 [Collection(nameof(IntegrationTestCollection))]
 public class DatabaseContextTests(GZCTFApplicationFactory factory, ITestOutputHelper output)
 {
+    [Fact]
+    public async Task Upgrade_FromForkFreezeMigration_PreservesExistingFreezeTime()
+    {
+        const string freezeMigration = "20251001090000_AddScoreFreezeTime";
+        const int gameId = 701;
+        const int challengeId = 702;
+        var freeze = new DateTimeOffset(2030, 1, 3, 0, 0, 0, TimeSpan.Zero);
+        using var scope = factory.Services.CreateScope();
+        var fixtureDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // Make a separate throwaway database; never roll back the shared fixture database.
+        var isolated = new NpgsqlConnectionStringBuilder(fixtureDb.Database.GetConnectionString())
+        {
+            Database = $"gzctf_fork_upgrade_{Guid.NewGuid():N}",
+            Pooling = false
+        };
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(isolated.ConnectionString).Options;
+        await using var db = new AppDbContext(options);
+
+        try
+        {
+            await db.GetService<IMigrator>().MigrateAsync(freezeMigration);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "Games"
+                    ("Id", "AcceptWithoutReview", "BloodBonus", "ContainerCountLimit", "Content",
+                     "EndTimeUtc", "Hidden", "PracticeMode", "PrivateKey", "PublicKey", "StartTimeUtc",
+                     "Summary", "TeamMemberCountLimit", "Title", "WriteupDeadline", "WriteupNote", "WriteupRequired")
+                VALUES ({gameId}, true, 0, 3, '', {freeze.AddHours(1)}, false, false, '', '',
+                        {freeze.AddHours(-1)}, '', 0, 'Existing fork game', {freeze.AddHours(2)}, '', false);
+
+                INSERT INTO "GameChallenges"
+                    ("Id", "AcceptedCount", "Category", "Content", "Difficulty", "DisableBloodBonus",
+                     "EnableTrafficCapture", "GameId", "IsEnabled", "MinScoreRate", "OriginalScore",
+                     "ScoreFreezeTimeUtc", "SubmissionCount", "SubmissionLimit", "Title", "Type")
+                VALUES ({challengeId}, 0, 0, '', 1, false, false, {gameId}, true, 1, 500,
+                        {freeze}, 0, 0, 'Existing fork challenge', 0);
+                """);
+
+            await db.Database.MigrateAsync();
+            var updated = await db.GameChallenges.AsNoTracking().SingleAsync(c => c.Id == challengeId);
+            Assert.Equal(freeze, updated.ScoreFreezeTimeUtc);
+            Assert.Equal(500, updated.OriginalScore);
+            Assert.Equal(1, (await db.Database.GetAppliedMigrationsAsync()).Count(id => id == freezeMigration));
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
     [Fact]
     public async Task DbContext_ShouldAllowUserCRUDOperations()
     {
