@@ -14,7 +14,7 @@ import {
   useMantineTheme,
   useMantineColorScheme,
 } from '@mantine/core'
-import { mdiAccountCheckOutline, mdiFlag, mdiRobotOutline, mdiSnowflake } from '@mdi/js'
+import { mdiFlag, mdiRobotOutline, mdiSnowflake } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
 import dayjs from 'dayjs'
@@ -87,32 +87,6 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
       <Stack gap="xs" pos="relative" style={{ zIndex: 99 }}>
         <Group h="30px" wrap="nowrap" justify="space-between" gap={4}>
           <ScrollingText text={challenge.title || ''} size="lg" />
-          {hasAgentMode && (
-            <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
-              <Tooltip label={solved ? '手工模式：已解出' : '手工模式：未解出'}>
-                <Badge
-                  size="xs"
-                  color={solved ? 'teal' : 'gray'}
-                  variant={solved ? 'filled' : 'light'}
-                  leftSection={<Icon path={mdiAccountCheckOutline} size={0.55} />}
-                  px={5}
-                >
-                  手工
-                </Badge>
-              </Tooltip>
-              <Tooltip label={agentSolved ? 'Agent 模式：AI 已解出' : 'Agent 模式：AI 未解出'}>
-                <Badge
-                  size="xs"
-                  color={agentSolved ? 'violet' : 'gray'}
-                  variant={agentSolved ? 'filled' : 'light'}
-                  leftSection={<Icon path={mdiRobotOutline} size={0.55} />}
-                  px={5}
-                >
-                  AI
-                </Badge>
-              </Tooltip>
-            </Group>
-          )}
           {!hasAgentMode && challenge.isAgentOnly && (
             <Badge size="xs" color="violet" variant="filled" style={{ flexShrink: 0 }}>
               AGENT
@@ -187,9 +161,25 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
         />
       )}
       {solved && !isFrozen && (
-        <Center className={classes.flag}>
-          <Icon size={1} path={mdiFlag} />
-        </Center>
+        <Tooltip.Floating position="bottom" label="手工已解出">
+          <Center className={classes.flag}>
+            <Icon size={1} path={mdiFlag} />
+          </Center>
+        </Tooltip.Floating>
+      )}
+      {agentSolved && !isFrozen && (
+        <Tooltip.Floating position="bottom" label="AI 已解出">
+          <Center
+            className={classes.flag}
+            style={{
+              right: solved ? 34 : 0,
+              backgroundColor: alpha(theme.colors.violet[colorScheme === 'dark' ? 5 : 6], 0.85),
+              color: theme.white,
+            }}
+          >
+            <Icon size={0.95} path={mdiRobotOutline} />
+          </Center>
+        </Tooltip.Floating>
       )}
       {isFrozen && (
         <Tooltip.Floating
