@@ -27,6 +27,7 @@ interface GameChallengeModalProps extends ModalProps {
   status?: SubmissionType
   agentChallenge?: ChallengeInfo
   agentSolved?: boolean
+  onAgentSolved?: () => void
 }
 
 export const GameChallengeModal: FC<GameChallengeModalProps> = (props) => {
@@ -42,6 +43,7 @@ export const GameChallengeModal: FC<GameChallengeModalProps> = (props) => {
     score,
     agentChallenge,
     agentSolved: agentSolvedProp,
+    onAgentSolved,
     ...modalProps
   } = props
 
@@ -339,7 +341,10 @@ export const GameChallengeModal: FC<GameChallengeModalProps> = (props) => {
           <AgentRunPanel
             gameId={gameId}
             challengeId={effectiveAgentChallengeId}
-            onSolved={() => setLocalAgentSolved(true)}
+            onSolved={() => {
+              setLocalAgentSolved(true)
+              onAgentSolved?.()
+            }}
           />
         </Stack>
       </Modal>

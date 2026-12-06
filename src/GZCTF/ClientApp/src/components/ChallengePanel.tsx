@@ -35,7 +35,7 @@ export const ChallengePanel: FC = () => {
   const { id } = useParams()
   const numId = parseInt(id ?? '-1')
 
-  const { teamInfo } = useGameTeamInfo(numId)
+  const { teamInfo, mutate: mutateTeamInfo } = useGameTeamInfo(numId)
   const challenges = teamInfo?.challenges
 
   const { game } = useGame(numId)
@@ -347,6 +347,7 @@ export const ChallengePanel: FC = () => {
             agentMirrorBySource.get(challenge.id) &&
               teamInfo?.rank?.solvedChallenges?.find((c) => c.id === agentMirrorBySource.get(challenge.id)?.id)
           )}
+          onAgentSolved={() => mutateTeamInfo()}
           cateData={challengeCategoryLabelMap.get(
             (challenge?.category as ChallengeCategory) ?? ChallengeCategory.Misc
           )!}

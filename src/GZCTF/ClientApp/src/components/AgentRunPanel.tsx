@@ -56,6 +56,16 @@ const statusColor = (status?: string) => {
   }
 }
 
+const isTerminalStatus = (status?: string) =>
+  status === 'Solved' || status === 'Failed' || status === 'Timeout' || status === 'Cancelled'
+
+const mergeEventsBySeq = (existing: AgentTraceEventModel[], incoming: AgentTraceEventModel[]) => {
+  const bySeq = new Map<number, AgentTraceEventModel>()
+  for (const e of existing) bySeq.set(e.seq, e)
+  for (const e of incoming) bySeq.set(e.seq, e)
+  return Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq)
+}
+
 export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onSolved }) => {
   const { t } = useTranslation()
   const [runs, setRuns] = useState<AgentRunSummaryModel[]>([])
@@ -70,7 +80,12 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
   const hubRef = useRef<ReturnType<typeof createAgentHubConnection> | null>(null)
   const hubReadyRef = useRef<Promise<void> | null>(null)
   const selectedRunIdRef = useRef<string | null>(null)
+  const currentStatusRef = useRef<string | undefined>(undefined)
+  const onSolvedRef = useRef(onSolved)
+  const notifiedSolvedIdsRef = useRef<Set<string>>(new Set())
   selectedRunIdRef.current = selectedRunId
+  currentStatusRef.current = currentRun?.status
+  onSolvedRef.current = onSolved
 
   const scrollToBottom = () => {
     requestAnimationFrame(() => {
@@ -80,6 +95,39 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
     })
   }
 
+  const applyRunSummary = (summary: AgentRunSummaryModel, notifyIfSolved: boolean) => {
+    setCurrentRun((prev) => {
+      // Never let a stale non-terminal status overwrite an already-terminal run
+      if (prev && prev.id === summary.id && isTerminalStatus(prev.status) && !isTerminalStatus(summary.status)) {
+        return prev
+      }
+      return summary
+    })
+    setRuns((prev) => {
+      const exists = prev.some((r) => r.id === summary.id)
+      if (!exists) return [summary, ...prev]
+      return prev.map((r) => {
+        if (r.id !== summary.id) return r
+        if (isTerminalStatus(r.status) && !isTerminalStatus(summary.status)) return r
+        return summary
+      })
+    })
+    if (isTerminalStatus(summary.status)) {
+      setLiveThinking('')
+      setLiveAssistant('')
+    }
+    if (notifyIfSolved && summary.status === 'Solved' && !notifiedSolvedIdsRef.current.has(summary.id)) {
+      notifiedSolvedIdsRef.current.add(summary.id)
+      showNotification({
+        color: 'teal',
+        title: 'Agent 解题成功！',
+        message: `Agent 在第 ${summary.turns} 轮成功提交 Flag。`,
+        icon: <Icon path={mdiCheckCircleOutline} size={1} />,
+      })
+      onSolvedRef.current?.()
+    }
+  }
+
   // Keep a single warm SignalR connection while the panel is mounted so JoinRun is instant (<10ms)
   useEffect(() => {
     const conn = createAgentHubConnection()
@@ -87,6 +135,15 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
 
     conn.on('ReceiveTraceEvent', (evt: AgentTraceEventModel) => {
       if (evt.agentRunId !== selectedRunIdRef.current) return
+      const isStreamDelta =
+        evt.eventType === 'thinking_chunk' ||
+        evt.eventType === 'assistant_chunk' ||
+        evt.eventType === 'thinking_delta' ||
+        evt.eventType === 'assistant_delta'
+
+      // Ignore late stream deltas after a run has already terminated (e.g. Cancelled/Solved)
+      if (isStreamDelta && isTerminalStatus(currentStatusRef.current)) return
+
       if (evt.eventType === 'thinking_chunk') {
         setLiveThinking((prev) => prev + evt.content)
       } else if (evt.eventType === 'assistant_chunk') {
@@ -98,23 +155,28 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
       } else {
         if (evt.eventType === 'thinking') setLiveThinking('')
         if (evt.eventType === 'assistant') setLiveAssistant('')
-        setEvents((prev) => [...prev, evt])
+        setEvents((prev) => mergeEventsBySeq(prev, [evt]))
       }
       scrollToBottom()
     })
 
     conn.on('ReceiveRunStatus', (summary: AgentRunSummaryModel) => {
       if (summary.id !== selectedRunIdRef.current) return
-      setCurrentRun(summary)
-      setRuns((prev) => prev.map((r) => (r.id === summary.id ? summary : r)))
-      if (summary.status === 'Solved') {
-        showNotification({
-          color: 'teal',
-          title: 'Agent 解题成功！',
-          message: `Agent 在第 ${summary.turns} 轮成功提交 Flag。`,
-          icon: <Icon path={mdiCheckCircleOutline} size={1} />,
-        })
-        onSolved?.()
+      applyRunSummary(summary, true)
+    })
+
+    // Re-join SignalR group and reconcile missed events after CDN/network WebSocket reconnect
+    conn.onreconnected(async () => {
+      const rid = selectedRunIdRef.current
+      if (!rid) return
+      try {
+        await conn.invoke('JoinRun', rid)
+        const detail = await agentApi.getRunDetail(gameId, rid)
+        if (selectedRunIdRef.current !== rid) return
+        applyRunSummary(detail, true)
+        setEvents((prev) => mergeEventsBySeq(prev, detail.events))
+      } catch (e) {
+        console.warn('AgentHub reconnected sync failed:', e)
       }
     })
 
@@ -127,13 +189,17 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
       hubReadyRef.current = null
       conn.stop().catch(() => {})
     }
-  }, [])
+  }, [gameId])
 
   const refreshRuns = async (autoSelectLatest = false) => {
     try {
       const list = await agentApi.listChallengeRuns(gameId, challengeId)
       setRuns(list)
-      if (autoSelectLatest && list.length > 0 && !selectedRunId) {
+      if (autoSelectLatest && list.length > 0 && !selectedRunIdRef.current) {
+        // Pre-mark already-solved historical runs so opening history doesn't re-toast
+        for (const r of list) {
+          if (r.status === 'Solved') notifiedSolvedIdsRef.current.add(r.id)
+        }
         setSelectedRunId(list[0].id)
       }
     } catch (e) {
@@ -160,14 +226,16 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
       try {
         // Join SignalR group FIRST (connection is already warm!) so zero live deltas are missed
         await hubReadyRef.current
-        if (active && hubRef.current) {
+        if (active && hubRef.current && hubRef.current.state === 'Connected') {
           await hubRef.current.invoke('JoinRun', runId)
         }
 
         const detail = await agentApi.getRunDetail(gameId, runId)
         if (!active) return
-        setCurrentRun(detail)
-        setEvents((prev) => (detail.events.length >= prev.length ? detail.events : prev))
+        // Historical load should not trigger a duplicate solve toast if already solved before viewing
+        const wasAlreadySolved = notifiedSolvedIdsRef.current.has(detail.id)
+        applyRunSummary(detail, !wasAlreadySolved && currentStatusRef.current === 'Running')
+        setEvents((prev) => mergeEventsBySeq(prev, detail.events))
         scrollToBottom()
       } catch (e) {
         console.warn('AgentHub join/load failed:', e)
@@ -178,9 +246,40 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
 
     return () => {
       active = false
-      hubRef.current?.invoke('LeaveRun', runId).catch(() => {})
+      if (hubRef.current?.state === 'Connected') {
+        hubRef.current.invoke('LeaveRun', runId).catch(() => {})
+      }
     }
   }, [gameId, selectedRunId])
+
+  const isActive = currentRun?.status === 'Queued' || currentRun?.status === 'Running'
+
+  // Reconciliation poll while active: guarantees UI never stalls even if CDN/WebSocket drops a packet
+  useEffect(() => {
+    if (!selectedRunId || !isActive) return
+
+    let cancelled = false
+    const runId = selectedRunId
+
+    const timer = window.setInterval(async () => {
+      try {
+        const detail = await agentApi.getRunDetail(gameId, runId)
+        if (cancelled || selectedRunIdRef.current !== runId) return
+        applyRunSummary(detail, true)
+        setEvents((prev) => {
+          const merged = mergeEventsBySeq(prev, detail.events)
+          return merged.length !== prev.length ? merged : prev
+        })
+      } catch {
+        // Ignore transient poll errors
+      }
+    }, 2500)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [gameId, selectedRunId, isActive])
 
   const handleStart = async () => {
     setStarting(true)
@@ -201,17 +300,27 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
 
   const handleCancel = async () => {
     if (!selectedRunId) return
+    const runId = selectedRunId
     setCancelling(true)
     try {
-      await agentApi.cancelRun(gameId, selectedRunId)
+      await agentApi.cancelRun(gameId, runId)
+      // Optimistically mark Cancelled and clear any in-flight streaming spinners immediately
+      setLiveThinking('')
+      setLiveAssistant('')
+      setCurrentRun((prev) => (prev && prev.id === runId ? { ...prev, status: 'Cancelled' } : prev))
+      setRuns((prev) => prev.map((r) => (r.id === runId ? { ...r, status: 'Cancelled' } : r)))
+      // Reconcile final persisted state from backend
+      const detail = await agentApi.getRunDetail(gameId, runId).catch(() => null)
+      if (detail && selectedRunIdRef.current === runId) {
+        applyRunSummary(detail, false)
+        setEvents((prev) => mergeEventsBySeq(prev, detail.events))
+      }
     } catch (e) {
       showErrorMsg(e, t)
     } finally {
       setCancelling(false)
     }
   }
-
-  const isActive = currentRun?.status === 'Queued' || currentRun?.status === 'Running'
 
   return (
     <Stack gap="sm">

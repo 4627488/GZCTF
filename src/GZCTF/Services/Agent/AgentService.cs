@@ -399,6 +399,9 @@ public class AgentService(
             .ReceiveTraceEvent(AgentTraceEventModel.FromEntity(evt));
     }
 
+    private static bool IsTerminalStatus(AgentRunStatus status) =>
+        status is AgentRunStatus.Solved or AgentRunStatus.Failed or AgentRunStatus.Timeout or AgentRunStatus.Cancelled;
+
     public async Task HandleStatusUpdateAsync(Guid runId, RunnerStatusCallbackRequest req, CancellationToken token = default)
     {
         var run = await dbContext.AgentRuns.FirstOrDefaultAsync(r => r.Id == runId, token);
@@ -407,17 +410,29 @@ public class AgentService(
 
         if (Enum.TryParse<AgentRunStatus>(req.Status, ignoreCase: true, out var parsedStatus))
         {
+            // Prevent in-flight Runner callbacks (e.g. "Running") from reverting an already-terminal run
+            // (especially after user-initiated Cancel or Solved).
+            if (IsTerminalStatus(run.Status))
+            {
+                if (!IsTerminalStatus(parsedStatus) || run.Status == AgentRunStatus.Cancelled || run.Status == AgentRunStatus.Solved)
+                {
+                    await agentHub.Clients.Group(AgentHub.RunGroup(runId))
+                        .ReceiveRunStatus(AgentRunSummaryModel.FromEntity(run));
+                    return;
+                }
+            }
+
             run.Status = parsedStatus;
             if (parsedStatus == AgentRunStatus.Running && run.StartedAtUtc is null)
                 run.StartedAtUtc = DateTimeOffset.UtcNow;
 
-            if (parsedStatus is AgentRunStatus.Solved or AgentRunStatus.Failed or AgentRunStatus.Timeout or AgentRunStatus.Cancelled)
+            if (IsTerminalStatus(parsedStatus))
                 run.FinishedAtUtc = DateTimeOffset.UtcNow;
         }
 
-        run.Turns = req.Turns;
-        run.PromptTokens = req.PromptTokens;
-        run.CompletionTokens = req.CompletionTokens;
+        run.Turns = Math.Max(run.Turns, req.Turns);
+        run.PromptTokens = Math.Max(run.PromptTokens, req.PromptTokens);
+        run.CompletionTokens = Math.Max(run.CompletionTokens, req.CompletionTokens);
         if (req.ErrorMessage is not null)
             run.ErrorMessage = req.ErrorMessage.Length > 2048 ? req.ErrorMessage[..2048] : req.ErrorMessage;
 
