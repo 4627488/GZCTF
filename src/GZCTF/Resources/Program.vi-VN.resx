@@ -347,6 +347,18 @@
   <data name="ContainerManager_DockerMode" xml:space="preserve">
     <value>Container mode：Docker Instance Container Controls</value>
   </data>
+  <data name="ContainerManager_ImageInspectFailed" xml:space="preserve">
+    <value>Không thể kiểm tra image container {0}</value>
+  </data>
+  <data name="ContainerManager_ImageMissing" xml:space="preserve">
+    <value>Không tìm thấy image container {0} khi tạo container</value>
+  </data>
+  <data name="ContainerManager_ImageNotFound" xml:space="preserve">
+    <value>Image container {0} không có sẵn cục bộ và chính sách kéo image không cho phép kéo</value>
+  </data>
+  <data name="ContainerManager_ImagePullFailed" xml:space="preserve">
+    <value>Không thể kéo image container {0}</value>
+  </data>
   <data name="ContainerManager_K8sMode" xml:space="preserve">
     <value>Container Mode：K8s Cluster Pod Container Control</value>
   </data>
@@ -437,6 +449,9 @@
   <data name="File_SizeZero" xml:space="preserve">
     <value>Tệp không hợp lệ.</value>
   </data>
+  <data name="File_TypeNotSupported" xml:space="preserve">
+    <value>Loại tệp không được hỗ trợ</value>
+  </data>
   <data name="FlagChecker_AnswerAccepted" xml:space="preserve">
     <value>[AC] Đội [{0}] đã nộp câu trả lời [{2}] cho thử thách [{1}].</value>
   </data>
@@ -475,6 +490,21 @@
   </data>
   <data name="FlagsChecker_WorkerStopped" xml:space="preserve">
     <value>Worker #{0} đã dừng.</value>
+  </data>
+  <data name="Game_Exported" xml:space="preserve">
+    <value>Trò chơi "{0}" đã được xuất dưới dạng {1}</value>
+  </data>
+  <data name="Game_ExportFailed" xml:space="preserve">
+    <value>Không thể xuất trò chơi "{0}"</value>
+  </data>
+  <data name="Game_Imported" xml:space="preserve">
+    <value>Trò chơi đã được nhập thành công (ID: {0}) từ tệp {1}</value>
+  </data>
+  <data name="Game_ImportFailed" xml:space="preserve">
+    <value>Không thể nhập trò chơi từ tệp {0}</value>
+  </data>
+  <data name="Game_ImportInvalidPackage" xml:space="preserve">
+    <value>Định dạng gói trò chơi không hợp lệ</value>
   </data>
   <data name="GameRepository_GameDeletionChallenges" xml:space="preserve">
     <value>Đang xóa {1} tệp đính kèm thử thách cho trò chơi {0}...</value>
@@ -571,6 +601,9 @@
   </data>
   <data name="Game_WriteupSubmitted" xml:space="preserve">
     <value>{0} đã gửi thành công {1} Write-Up</value>
+  </data>
+  <data name="Game_DivisionRequired" xml:space="preserve">
+    <value>Cần phải chọn phòng ban để tham gia trò chơi này</value>
   </data>
   <data name="Header_Captain" xml:space="preserve">
     <value>Đội trưởng</value>
@@ -710,6 +743,9 @@
   <data name="Init_PostTitle" xml:space="preserve">
     <value>Chào mừng bạn đến với GZ::CTF!</value>
   </data>
+  <data name="Init_XorKeyNotSet" xml:space="preserve">
+    <value>Trường XorKey chưa được cấu hình, vui lòng kiểm tra cấu hình khởi động nền tảng</value>
+  </data>
   <data name="InstanceRepository_ContainerAutoDestroy" xml:space="preserve">
     <value>{0} đã tự động xóa container [{2}] của thử thách {1}</value>
   </data>
@@ -762,7 +798,7 @@
     <value>Gửi mail: {0}</value>
   </data>
   <data name="MailSender_Template" xml:space="preserve">
-    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;Xin chào, {userName}!&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;Nếu nút trên không hợp lệ, vui lòng sao chép liên kết này vào trình duyệt của bạn: &lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Nếu bạn chưa thực hiện hành động này, vui lòng bỏ qua email này.&lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
+    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;Xin chào, {userName}!&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;Nếu nút trên không hợp lệ, vui lòng sao chép liên kết này vào trình duyệt của bạn: &lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Nếu bạn chưa thực hiện hành động này, vui lòng bỏ qua email này.&lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
   </data>
   <data name="MailSender_VerifyEmailButton" xml:space="preserve">
     <value>Xác minh mail</value>
@@ -945,7 +981,7 @@
     <value>Container không tồn tại</value>
   </data>
   <data name="Container_TestContainerCreated" xml:space="preserve">
-    <value>Đã tạo thành công container thử nghiệm {0}</value>
+    <value>Đã tạo thành công container thử nghiệm [{0}]</value>
   </data>
   <data name="File_CreationFailed" xml:space="preserve">
     <value>Không thể tạo file</value>
@@ -1054,5 +1090,47 @@
   </data>
   <data name="Init_StorageInitFailed" xml:space="preserve">
     <value>Không thể khởi tạo storage provider: {0}.</value>
+  </data>
+  <data name="Division_NotFound" xml:space="preserve">
+    <value>Không tìm thấy bảng đấu</value>
+  </data>
+  <data name="Challenge_SubmissionNoPermission" xml:space="preserve">
+    <value>Bạn không có quyền nộp flag</value>
+  </data>
+  <data name="Challenge_DeadlinePassed" xml:space="preserve">
+    <value>Thời hạn cho thử thách này đã hết</value>
+  </data>
+  <data name="Account_PasskeyFailed" xml:space="preserve">
+    <value>Không thể xác minh passkey hoặc tài khoản. Vui lòng thử lại.</value>
+  </data>
+  <data name="Account_PasskeyLimit" xml:space="preserve">
+    <value>Bạn có thể đăng ký tối đa {0} passkey.</value>
+  </data>
+  <data name="Auth_InvalidRequestToken" xml:space="preserve">
+    <value>Không thể xác minh yêu cầu của bạn. Vui lòng tải lại trang và thử lại.</value>
+  </data>
+  <data name="Account_UserLockedOut" xml:space="preserve">
+    <value>Tài khoản của bạn tạm thời bị khóa. Vui lòng thử lại sau.</value>
+  </data>
+  <data name="Account_PasskeyAdded" xml:space="preserve">
+    <value>Đã thêm passkey</value>
+  </data>
+  <data name="Account_PasskeyRenamed" xml:space="preserve">
+    <value>Đã đổi tên passkey</value>
+  </data>
+  <data name="Account_PasskeyRemoved" xml:space="preserve">
+    <value>Đã xóa passkey</value>
+  </data>
+  <data name="Model_PasskeyCredentialRequired" xml:space="preserve">
+    <value>Cần có phản hồi passkey</value>
+  </data>
+  <data name="Model_PasskeyCredentialTooLong" xml:space="preserve">
+    <value>Phản hồi passkey quá lớn</value>
+  </data>
+  <data name="Model_PasskeyNameRequired" xml:space="preserve">
+    <value>Cần có tên passkey</value>
+  </data>
+  <data name="Model_PasskeyNameTooLong" xml:space="preserve">
+    <value>Tên passkey không được vượt quá {1} ký tự</value>
   </data>
 </root>

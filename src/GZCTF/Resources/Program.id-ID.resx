@@ -347,6 +347,18 @@
   <data name="ContainerManager_DockerMode" xml:space="preserve">
     <value>Mode container ： kontrol container instance docker instance</value>
   </data>
+  <data name="ContainerManager_ImageInspectFailed" xml:space="preserve">
+    <value>Gagal memeriksa image kontainer {0}</value>
+  </data>
+  <data name="ContainerManager_ImageMissing" xml:space="preserve">
+    <value>Image kontainer {0} tidak ditemukan saat membuat kontainer</value>
+  </data>
+  <data name="ContainerManager_ImageNotFound" xml:space="preserve">
+    <value>Image kontainer {0} tidak ada secara lokal dan kebijakan penarikan image tidak mengizinkan penarikan</value>
+  </data>
+  <data name="ContainerManager_ImagePullFailed" xml:space="preserve">
+    <value>Gagal menarik image kontainer {0}</value>
+  </data>
   <data name="ContainerManager_K8sMode" xml:space="preserve">
     <value>Mode Kontainer ： kontrol container Pod cluster K8s</value>
   </data>
@@ -437,6 +449,9 @@
   <data name="File_SizeZero" xml:space="preserve">
     <value>File tidak valid</value>
   </data>
+  <data name="File_TypeNotSupported" xml:space="preserve">
+    <value>Tipe file tidak didukung</value>
+  </data>
   <data name="FlagChecker_AnswerAccepted" xml:space="preserve">
     <value>[AC] Tim [{0}] mengirim jawaban [{2}] untuk challenge [{1}]</value>
   </data>
@@ -475,6 +490,21 @@
   </data>
   <data name="FlagsChecker_WorkerStopped" xml:space="preserve">
     <value>Worker pemeriksa #{0} telah dihentikan</value>
+  </data>
+  <data name="Game_Exported" xml:space="preserve">
+    <value>Game "{0}" diekspor sebagai {1}</value>
+  </data>
+  <data name="Game_ExportFailed" xml:space="preserve">
+    <value>Gagal mengekspor game "{0}"</value>
+  </data>
+  <data name="Game_Imported" xml:space="preserve">
+    <value>Game berhasil diimpor (ID: {0}) dari file {1}</value>
+  </data>
+  <data name="Game_ImportFailed" xml:space="preserve">
+    <value>Gagal mengimpor game dari file {0}</value>
+  </data>
+  <data name="Game_ImportInvalidPackage" xml:space="preserve">
+    <value>Format paket game tidak valid</value>
   </data>
   <data name="GameRepository_GameDeletionChallenges" xml:space="preserve">
     <value>Membersihkan {1} lampiran challenge untuk game {0}...</value>
@@ -571,6 +601,9 @@
   </data>
   <data name="Game_WriteupSubmitted" xml:space="preserve">
     <value>{0} berhasil mengirim Write-Up {1}</value>
+  </data>
+  <data name="Game_DivisionRequired" xml:space="preserve">
+    <value>Pemilihan divisi diperlukan untuk bergabung dengan permainan ini</value>
   </data>
   <data name="Header_Captain" xml:space="preserve">
     <value>Kapten</value>
@@ -710,6 +743,9 @@
   <data name="Init_PostTitle" xml:space="preserve">
     <value>Selamat datang di GZ::CTF!</value>
   </data>
+  <data name="Init_XorKeyNotSet" xml:space="preserve">
+    <value>Bidang XorKey belum dikonfigurasi, silakan periksa konfigurasi startup platform</value>
+  </data>
   <data name="InstanceRepository_ContainerAutoDestroy" xml:space="preserve">
     <value>{0} secara otomatis menghapus container [{2}] dari challenge {1}</value>
   </data>
@@ -762,7 +798,7 @@
     <value>Kirim email: {0}</value>
   </data>
   <data name="MailSender_Template" xml:space="preserve">
-    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;Halo, {userName}！&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;Jika tombol di atas tidak berfungsi, silakan salin tautan ini ke browser kamu: &lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Jika kamu belum melakukannya, silakan abaikan email ini.&lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
+    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;Halo, {userName}！&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;Jika tombol di atas tidak berfungsi, silakan salin tautan ini ke browser kamu: &lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Jika kamu belum melakukannya, silakan abaikan email ini.&lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
   </data>
   <data name="MailSender_VerifyEmailButton" xml:space="preserve">
     <value>Verifikasi email</value>
@@ -945,7 +981,7 @@
     <value>Container tidak ditemukan</value>
   </data>
   <data name="Container_TestContainerCreated" xml:space="preserve">
-    <value>Container percobaan {0} berhasil dibuat</value>
+    <value>Container percobaan [{0}] berhasil dibuat</value>
   </data>
   <data name="File_CreationFailed" xml:space="preserve">
     <value>Gagal membuat file</value>
@@ -1054,5 +1090,47 @@
   </data>
   <data name="Init_StorageInitFailed" xml:space="preserve">
     <value>Gagal menginisialisasi penyedia penyimpanan: {0}</value>
+  </data>
+  <data name="Division_NotFound" xml:space="preserve">
+    <value>Divisi tidak ditemukan</value>
+  </data>
+  <data name="Challenge_SubmissionNoPermission" xml:space="preserve">
+    <value>Tidak memiliki izin untuk mengirim flag</value>
+  </data>
+  <data name="Challenge_DeadlinePassed" xml:space="preserve">
+    <value>Batas waktu untuk tantangan ini telah berakhir</value>
+  </data>
+  <data name="Account_PasskeyFailed" xml:space="preserve">
+    <value>Tidak dapat memverifikasi passkey atau akun. Silakan coba lagi.</value>
+  </data>
+  <data name="Account_PasskeyLimit" xml:space="preserve">
+    <value>Anda dapat mendaftarkan hingga {0} passkey.</value>
+  </data>
+  <data name="Auth_InvalidRequestToken" xml:space="preserve">
+    <value>Permintaan Anda tidak dapat diverifikasi. Muat ulang halaman dan coba lagi.</value>
+  </data>
+  <data name="Account_UserLockedOut" xml:space="preserve">
+    <value>Akun Anda dikunci sementara. Silakan coba lagi nanti.</value>
+  </data>
+  <data name="Account_PasskeyAdded" xml:space="preserve">
+    <value>Passkey ditambahkan</value>
+  </data>
+  <data name="Account_PasskeyRenamed" xml:space="preserve">
+    <value>Nama passkey diubah</value>
+  </data>
+  <data name="Account_PasskeyRemoved" xml:space="preserve">
+    <value>Passkey dihapus</value>
+  </data>
+  <data name="Model_PasskeyCredentialRequired" xml:space="preserve">
+    <value>Respons passkey diperlukan</value>
+  </data>
+  <data name="Model_PasskeyCredentialTooLong" xml:space="preserve">
+    <value>Respons passkey terlalu besar</value>
+  </data>
+  <data name="Model_PasskeyNameRequired" xml:space="preserve">
+    <value>Nama passkey diperlukan</value>
+  </data>
+  <data name="Model_PasskeyNameTooLong" xml:space="preserve">
+    <value>Nama passkey tidak boleh melebihi {1} karakter</value>
   </data>
 </root>

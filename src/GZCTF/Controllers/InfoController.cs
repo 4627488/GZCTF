@@ -1,10 +1,10 @@
 ﻿using System.Security.Cryptography;
-using GZCTF.Extensions;
 using GZCTF.Middlewares;
 using GZCTF.Models.Internal;
 using GZCTF.Models.Request.Account;
 using GZCTF.Models.Request.Info;
 using GZCTF.Repositories.Interface;
+using GZCTF.Services;
 using GZCTF.Services.Cache;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -22,7 +22,7 @@ namespace GZCTF.Controllers;
 public class InfoController(
     CacheHelper cacheHelper,
     IDistributedCache cache,
-    ICaptchaExtension captcha,
+    ICaptchaService captcha,
     IPostRepository postRepository,
     IServiceProvider serviceProvider,
     ILogger<InfoController> logger,
@@ -30,7 +30,7 @@ public class InfoController(
     IOptionsSnapshot<AccountPolicy> accountPolicy,
     IStringLocalizer<Program> localizer) : ControllerBase
 {
-    static readonly DistributedCacheEntryOptions PowChallengeCacheOptions = new()
+    private static readonly DistributedCacheEntryOptions PowChallengeCacheOptions = new()
     {
         SlidingExpiration = TimeSpan.FromMinutes(5)
     };
@@ -48,7 +48,7 @@ public class InfoController(
     public async Task<IActionResult> GetLatestPosts(CancellationToken token)
     {
         var posts = await postRepository.GetPosts(token);
-        (Post[] data, DateTimeOffset lastModified) = posts;
+        (var data, var lastModified) = posts;
         var eTag = $"\"latest-{lastModified.ToUnixTimeSeconds():X}\"";
         if (ContextHelper.IsNotModified(Request, Response, eTag, lastModified))
             return StatusCode(StatusCodes.Status304NotModified);
@@ -69,7 +69,7 @@ public class InfoController(
     public async Task<IActionResult> GetPosts(CancellationToken token)
     {
         var posts = await postRepository.GetPosts(token);
-        (Post[] data, DateTimeOffset lastModified) = posts;
+        (var data, var lastModified) = posts;
         var eTag = $"\"all-{lastModified.ToUnixTimeSeconds():X}\"";
         if (ContextHelper.IsNotModified(Request, Response, eTag, lastModified))
             return StatusCode(StatusCodes.Status304NotModified);
@@ -101,6 +101,7 @@ public class InfoController(
         var eTag = $"\"{post.Id}-{lastModified.ToUnixTimeSeconds():X}\"";
         if (ContextHelper.IsNotModified(Request, Response, eTag, lastModified))
             return StatusCode(StatusCodes.Status304NotModified);
+
         return Ok(PostDetailModel.FromPost(post));
     }
 

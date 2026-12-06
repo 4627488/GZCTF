@@ -3,7 +3,6 @@ import {
   Badge,
   Center,
   Group,
-  Input,
   LoadingOverlay,
   Modal,
   Progress,
@@ -18,6 +17,7 @@ import { FC, useMemo } from 'react'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ScoreboardItemModalProps } from '@Components/ScoreboardItemModal'
+import { ScrollingText } from '@Components/ScrollingText'
 import { TeamRadarMap } from '@Components/charts/TeamRadarMap'
 import { useLanguage } from '@Utils/I18n'
 import { ChallengeInfo, SubmissionType } from '@Api'
@@ -26,7 +26,7 @@ import modalClasses from '@Styles/ScoreboardItemModal.module.css'
 import tableClasses from '@Styles/Table.module.css'
 
 export const MobileScoreboardItemModal: FC<ScoreboardItemModalProps> = React.memo((props) => {
-  const { item, scoreboard, ...modalProps } = props
+  const { item, scoreboard, divisionMap, ...modalProps } = props
   const { t } = useTranslation()
   const { locale } = useLanguage()
 
@@ -61,7 +61,7 @@ export const MobileScoreboardItemModal: FC<ScoreboardItemModalProps> = React.mem
       const cateScore = solvedChallenges.reduce((sum, chal) => sum + chal.score!, 0)
       return Math.min(cateScore / ind.scoreSum, 1)
     })
-  }, [indicator, item?.solvedChallenges, challengeIdMap])
+  }, [indicator, item, challengeIdMap])
 
   const sortedSolvedChallenges = useMemo(() => {
     if (!item?.solvedChallenges) return []
@@ -86,9 +86,9 @@ export const MobileScoreboardItemModal: FC<ScoreboardItemModalProps> = React.mem
               <Title order={4} lineClamp={1} className={modalClasses.teamName} title={item?.name ?? 'Team'}>
                 {item?.name ?? 'Team'}
               </Title>
-              {item?.division && (
+              {item?.divisionId && (
                 <Badge size="sm" variant="outline" className={modalClasses.divisionBadge}>
-                  {item.division}
+                  {divisionMap.get(item.divisionId) ?? 'Unknown'}
                 </Badge>
               )}
             </Group>
@@ -115,14 +115,14 @@ export const MobileScoreboardItemModal: FC<ScoreboardItemModalProps> = React.mem
           <Group grow ta="center">
             <Stack gap={1}>
               <Text fw="bold" size="sm" ff="monospace">
-                {item?.rank}
+                {item?.rank || '-'}
               </Text>
               <Text size="xs">{t('game.label.score_table.rank_total')}</Text>
             </Stack>
-            {item?.division && (
+            {item?.divisionId && (
               <Stack gap={1}>
                 <Text fw="bold" size="sm" ff="monospace">
-                  {item?.divisionRank}
+                  {item?.divisionRank || '-'}
                 </Text>
                 <Text size="xs">{t('game.label.score_table.rank_division')}</Text>
               </Stack>
@@ -163,19 +163,7 @@ export const MobileScoreboardItemModal: FC<ScoreboardItemModalProps> = React.mem
                     return (
                       <Table.Tr key={chal.id} ff="monospace">
                         <Table.Td>
-                          <Input
-                            variant="unstyled"
-                            value={info?.title}
-                            readOnly
-                            size="sm"
-                            __vars={{
-                              '--input-height': 'var(--mantine-line-height-sm)',
-                            }}
-                            classNames={{
-                              input: inputClasses.input,
-                              wrapper: inputClasses.wrapper,
-                            }}
-                          />
+                          <ScrollingText text={info?.title ?? ''} />
                         </Table.Td>
                         <Table.Td>{typeLabel}</Table.Td>
                         <Table.Td>{chal.score}</Table.Td>

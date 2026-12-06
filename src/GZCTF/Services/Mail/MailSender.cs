@@ -12,14 +12,15 @@ namespace GZCTF.Services.Mail;
 
 public sealed class MailSender : IMailSender, IDisposable
 {
-    readonly CancellationToken _cancellationToken;
-    readonly CancellationTokenSource _cancellationTokenSource = new();
-    readonly ILogger<MailSender> _logger;
-    readonly ConcurrentQueue<MailContent> _mailQueue = new();
-    readonly EmailConfig? _options;
-    readonly AsyncManualResetEvent _resetEvent = new();
-    readonly SmtpClient? _smtpClient;
-    bool _disposed;
+    private readonly CancellationToken _cancellationToken;
+    private readonly CancellationTokenSource _cancellationTokenSource = new();
+    private readonly ILogger<MailSender> _logger;
+    private readonly ConcurrentQueue<MailContent> _mailQueue = new();
+    private readonly EmailConfig? _options;
+    private readonly AsyncManualResetEvent _resetEvent = new();
+    private readonly SmtpClient? _smtpClient;
+    private readonly bool _useSmtpAuthentication;
+    private bool _disposed;
 
     public MailSender(
         IOptions<AccountPolicy> accountPolicy,
@@ -28,10 +29,17 @@ public sealed class MailSender : IMailSender, IDisposable
     {
         _logger = logger;
         _options = options.Value;
+        var hasUserName = !string.IsNullOrWhiteSpace(_options.UserName);
+        var hasPassword = !string.IsNullOrWhiteSpace(_options.Password);
+        _useSmtpAuthentication = hasUserName && hasPassword;
         _cancellationToken = _cancellationTokenSource.Token;
 
+        if (hasUserName != hasPassword)
+            _logger.SystemLog("SMTP username/password is partially configured. SMTP AUTH will be skipped.",
+                TaskStatus.Degraded, LogLevel.Warning);
+
         if (string.IsNullOrWhiteSpace(_options.SenderAddress) ||
-            string.IsNullOrWhiteSpace(_options.Smtp?.Host) || _options.Smtp.Port is not > 0)
+            string.IsNullOrWhiteSpace(_options.Smtp?.Host) || _options.Smtp.Port <= 0)
             return;
 
         _smtpClient = new();
@@ -99,7 +107,9 @@ public sealed class MailSender : IMailSender, IDisposable
         var title = $"{content.Title} - {content.Platform}";
 
         var sender = string.IsNullOrWhiteSpace(_options!.SenderName) ? content.Platform : _options.SenderName;
-        var from = new MailboxAddress(sender, _options.SenderAddress);
+
+        // SenderAddress is checked in constructor, so it won't be null here
+        var from = new MailboxAddress(sender, _options.SenderAddress!);
 
         var to = new MailboxAddress(content.UserName, content.Email);
 
@@ -120,7 +130,7 @@ public sealed class MailSender : IMailSender, IDisposable
         IStringLocalizer<Program> localizer, IOptionsSnapshot<GlobalConfig> options) =>
         EnqueueMailTask(userName, email, resetLink, MailType.ResetPassword, localizer, options);
 
-    async Task<bool> SendEmailAsync(string subject, string content, MailboxAddress from, MailboxAddress to)
+    private async Task<bool> SendEmailAsync(string subject, string content, MailboxAddress from, MailboxAddress to)
     {
         if (_smtpClient is null)
             return false;
@@ -146,7 +156,7 @@ public sealed class MailSender : IMailSender, IDisposable
         }
     }
 
-    async Task MailSenderWorker()
+    private async Task MailSenderWorker()
     {
         if (_smtpClient is null)
             return;
@@ -159,10 +169,10 @@ public sealed class MailSender : IMailSender, IDisposable
             try
             {
                 if (!_smtpClient.IsConnected)
-                    await _smtpClient.ConnectAsync(_options!.Smtp!.Host, _options.Smtp.Port!.Value,
+                    await _smtpClient.ConnectAsync(_options!.Smtp!.Host, _options.Smtp.Port,
                         cancellationToken: _cancellationToken);
 
-                if (!_smtpClient.IsAuthenticated)
+                if (_useSmtpAuthentication && !_smtpClient.IsAuthenticated)
                     await _smtpClient.AuthenticateAsync(_options!.UserName, _options.Password,
                         _cancellationToken);
 
@@ -183,7 +193,7 @@ public sealed class MailSender : IMailSender, IDisposable
         }
     }
 
-    bool EnqueueMailTask(string? userName, string? email, string? resetLink, MailType type,
+    private bool EnqueueMailTask(string? userName, string? email, string? resetLink, MailType type,
         IStringLocalizer<Program> localizer, IOptionsSnapshot<GlobalConfig> options)
     {
         if (_smtpClient is null)
@@ -204,15 +214,16 @@ public sealed class MailSender : IMailSender, IDisposable
         return true;
     }
 
-    bool TestSmtpClient(CancellationToken token = default)
+    private bool TestSmtpClient(CancellationToken token = default)
     {
         if (_smtpClient is null)
             return false;
 
         try
         {
-            _smtpClient.Connect(_options!.Smtp!.Host, _options.Smtp.Port!.Value, cancellationToken: token);
-            _smtpClient.Authenticate(_options.UserName, _options.Password, token);
+            _smtpClient.Connect(_options!.Smtp!.Host, _options.Smtp.Port, cancellationToken: token);
+            if (_useSmtpAuthentication)
+                _smtpClient.Authenticate(_options.UserName, _options.Password, token);
             _smtpClient.Disconnect(true, token);
             return true;
         }

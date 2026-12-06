@@ -1,43 +1,49 @@
 ﻿using GZCTF.Models.Request.Admin;
+using GZCTF.Models.Request.Game;
+using GZCTF.Models.Request.Info;
 using GZCTF.Repositories.Interface;
-using GZCTF.Services.Cache;
 using Microsoft.EntityFrameworkCore;
 
 namespace GZCTF.Repositories;
 
 public class ParticipationRepository(
-    CacheHelper cacheHelper,
     IBlobRepository blobRepository,
+    IDivisionRepository divisionRepository,
     AppDbContext context) : RepositoryBase(context), IParticipationRepository
 {
     public async Task<bool> EnsureInstances(Participation part, Game game, CancellationToken token = default)
     {
-        var challenges =
-            await Context.GameChallenges.Where(c => c.Game == game && c.IsEnabled).ToArrayAsync(token);
+        var newInstances = Context.GameChallenges
+            .Where(c => c.GameId == game.Id && c.IsEnabled && !Context.Set<GameInstance>()
+                .Where(gi => gi.ParticipationId == part.Id)
+                .Select(gi => gi.ChallengeId).Contains(c.Id)
+            )
+            .Select(c => new GameInstance { ParticipationId = part.Id, ChallengeId = c.Id })
+            .ToList();
 
-        // re-query instead of Entry
-        part = await Context.Participations.Include(p => p.Challenges).SingleAsync(p => p.Id == part.Id, token);
+        if (newInstances.Count == 0)
+            return false;
 
-        var update = challenges.Aggregate(false,
-            (current, challenge) => part.Challenges.Add(challenge) || current);
-
+        await Context.Set<GameInstance>().AddRangeAsync(newInstances, token);
         await SaveAsync(token);
 
-        return update;
+        return true;
     }
 
     public Task<Participation?> GetParticipationById(int id, CancellationToken token = default) =>
-        Context.Participations.FirstOrDefaultAsync(p => p.Id == id, token);
+        Context.Participations.Include(p => p.Division)
+            .FirstOrDefaultAsync(p => p.Id == id, token);
 
     public Task<Participation?> GetParticipation(Team team, Game game, CancellationToken token = default) =>
         Context.Participations.FirstOrDefaultAsync(e => e.Team == team && e.Game == game, token);
 
-    public Task<Participation?> GetParticipation(UserInfo user, Game game, CancellationToken token = default) =>
-        Context.Participations.FirstOrDefaultAsync(p => p.Members.Any(m => m.Game == game && m.User == user),
-            token);
+    public Task<Participation?> GetParticipation(Guid userId, int gameId, CancellationToken token = default) =>
+        Context.Participations
+            .FirstOrDefaultAsync(p => p.Members.Any(m => m.GameId == gameId && m.UserId == userId),
+                token);
 
-    public Task<int> GetParticipationCount(Game game, CancellationToken token = default) =>
-        Context.Participations.Where(p => p.GameId == game.Id).CountAsync(token);
+    public Task<int> GetParticipationCount(int gameId, CancellationToken token = default) =>
+        Context.Participations.Where(p => p.GameId == gameId).CountAsync(token);
 
     public Task<Participation[]> GetParticipations(Game game, CancellationToken token = default) =>
         Context.Participations.Where(p => p.GameId == game.Id)
@@ -45,11 +51,36 @@ public class ParticipationRepository(
             .ThenInclude(t => t.Members)
             .OrderBy(p => p.TeamId).ToArrayAsync(token);
 
-    public Task<WriteupInfoModel[]> GetWriteups(Game game, CancellationToken token = default) =>
-        Context.Participations.Where(p => p.Game == game && p.Writeup != null)
-            .OrderByDescending(p => p.Writeup!.UploadTimeUtc)
-            .Select(p => WriteupInfoModel.FromParticipation(p)!)
+    public Task<JoinedTeam[]> GetJoinedTeams(Game game, UserInfo user, CancellationToken token = default) =>
+        Context.Participations
+            .Where(p => p.Game == game && p.DivisionId != null && p.Team.Members.Any(m => m == user))
+            .Select(p => new JoinedTeam { TeamId = p.TeamId, DivisionId = p.DivisionId })
             .ToArrayAsync(token);
+
+    public async Task<WriteupInfoModel> GetWriteups(Game game, CancellationToken token = default)
+    {
+        var divisions = await Context.Divisions
+            .Where(d => d.GameId == game.Id)
+            .ToDictionaryAsync(d => d.Id, d => d.Name, token);
+
+        var writeups = await Context.Participations.AsNoTracking()
+            .Where(p => p.Game == game && p.Writeup != null)
+            .OrderByDescending(p => p.Writeup!.UploadTimeUtc)
+            .AsSplitQuery()
+            .Select(part => new WriteupInfo
+            {
+                Id = part.Id,
+                Team = TeamInfoModel.FromTeam(part.Team, false),
+                File = part.Writeup!,
+                Url = part.Writeup!.Url(null),
+                DivisionId = part.DivisionId,
+                UploadTimeUtc = part.Writeup.UploadTimeUtc
+            })
+            .ToListAsync(token);
+
+        return new WriteupInfoModel { Divisions = divisions, Writeups = writeups };
+    }
+
 
     public Task<bool> CheckRepeatParticipation(UserInfo user, Game game, CancellationToken token = default) =>
         Context.UserParticipations.Include(p => p.Participation)
@@ -59,56 +90,64 @@ public class ParticipationRepository(
     public async Task UpdateParticipation(Participation part, ParticipationEditModel model,
         CancellationToken token = default)
     {
-        var trans = await Context.Database.BeginTransactionAsync(token);
-        var needFlush = false;
+        await UpdateDivision(part, model.DivisionId, token);
 
-        if (model.Status != part.Status && model.Status is not null)
+        if (model.Status is { } status)
+            await UpdateParticipationStatus(part, status, token);
+    }
+
+    public async Task UpdateParticipationStatus(Participation part, ParticipationStatus status,
+        CancellationToken token = default)
+    {
+        if (status == part.Status)
+            return;
+
+        part.Status = status;
+
+        switch (status)
         {
-            var oldStatus = part.Status;
-            part.Status = model.Status.Value;
-
-            if (model.Status == ParticipationStatus.Accepted)
-            {
+            case ParticipationStatus.Accepted:
                 // lock team when accepted
                 part.Team.Locked = true;
-
-                // will also update participation status, update team lock
-                // will call SaveAsync
-                // also flush scoreboard when a team is re-accepted
-                if (await EnsureInstances(part, part.Game, token) || oldStatus == ParticipationStatus.Suspended)
-                    // flush scoreboard when instances are updated
-                    needFlush = true;
-            }
-            else
-            {
-                // team will unlock automatically when request occur
-                await SaveAsync(token);
-
-                // flush scoreboard when a team is suspended
-                if (model.Status == ParticipationStatus.Suspended && part.Game.IsActive)
-                    needFlush = true;
-            }
+                await EnsureInstances(part, part.Game, token);
+                break;
+            case ParticipationStatus.Rejected:
+                // clear division when rejected
+                part.Division = null;
+                part.DivisionId = null;
+                break;
         }
 
-        if (model.Division != part.Division && part.Game.IsValidDivision(model.Division))
+        await SaveAsync(token);
+    }
+
+    private async Task UpdateDivision(Participation part, int? divisionId, CancellationToken token = default)
+    {
+        if (part.DivisionId == divisionId)
+            return;
+
+        if (divisionId is { } divId)
         {
-            part.Division = model.Division;
-            await SaveAsync(token);
+            var div = await divisionRepository.GetDivision(part.GameId, divId, token);
+            if (div is null)
+                return;
 
-            // flush scoreboard when division is updated
-            if (part.Game.IsActive)
-                needFlush = true;
+            part.DivisionId = divisionId;
+            part.Division = div;
+        }
+        else
+        {
+            part.DivisionId = null;
+            part.Division = null;
         }
 
-        await trans.CommitAsync(token);
-
-        if (needFlush)
-            await cacheHelper.FlushScoreboardCache(part.GameId, token);
+        await SaveAsync(token);
     }
 
     public Task<Participation[]> GetParticipationsByIds(IEnumerable<int> ids, CancellationToken token = default) =>
         Context.Participations.Where(p => ids.Contains(p.Id))
             .Include(p => p.Team)
+            .Include(p => p.Division)
             .ToArrayAsync(token);
 
     public async Task RemoveUserParticipations(UserInfo user, Game game, CancellationToken token = default) =>

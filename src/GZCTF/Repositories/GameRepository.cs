@@ -10,12 +10,13 @@ namespace GZCTF.Repositories;
 public class GameRepository(
     ILogger<GameRepository> logger,
     CacheHelper cacheHelper,
+    IDivisionRepository divisionRepository,
     IGameChallengeRepository challengeRepository,
     IParticipationRepository participationRepository,
     IConfigService configService,
     AppDbContext context) : RepositoryBase(context), IGameRepository
 {
-    readonly byte[] _xorKey = configService.GetXorKey();
+    private readonly byte[] _xorKey = configService.GetXorKey();
 
     public override Task<int> CountAsync(CancellationToken token = default) => Context.Games.CountAsync(token);
 
@@ -44,15 +45,27 @@ public class GameRepository(
     {
         await SaveAsync(token);
 
-        await cacheHelper.FlushGameListCache(token);
-        await cacheHelper.FlushRecentGamesCache(token);
+        await cacheHelper.RemoveAsync(CacheKey.GameCache(game.Id), token);
         await cacheHelper.FlushScoreboardCache(game.Id, token);
+        await cacheHelper.FlushRecentGamesCache(token);
+        await cacheHelper.FlushGameListCache(token);
     }
 
     public string GetToken(Game game, Team team) => $"{team.Id}:{game.Sign($"GZCTF_TEAM_{team.Id}", _xorKey)}";
 
-    public Task<Game?> GetGameById(int id, CancellationToken token = default) =>
-        Context.Games.FirstOrDefaultAsync(x => x.Id == id, token);
+    public Task<Game?> GetGameById(int id, CancellationToken token = default)
+        => Context.Games.FirstOrDefaultAsync(x => x.Id == id, token);
+
+    public async Task<GameJoinCheckInfoModel>
+        GetCheckInfo(Game game, UserInfo user, CancellationToken token = default) =>
+        new()
+        {
+            JoinedTeams = await participationRepository.GetJoinedTeams(game, user, token),
+            JoinableDivisions = await divisionRepository.GetJoinableDivisionIds(game.Id, token),
+        };
+
+    public Task LoadDivisions(Game game, CancellationToken token = default)
+        => Context.Entry(game).Collection(g => g.Divisions!).LoadAsync(token);
 
     public Task<int[]> GetUpcomingGames(CancellationToken token = default) =>
         Context.Games.Where(g => g.StartTimeUtc > DateTime.UtcNow
@@ -73,6 +86,19 @@ public class GameRepository(
                 TeamMemberCountLimit = game.TeamMemberCountLimit
             }).ToArrayAsync(token);
 
+    public async Task<DetailedGameInfoModel?> GetDetailedGameInfo(int gameId, CancellationToken token = default)
+    {
+        var game = await cacheHelper.GetOrCreateAsync(logger, CacheKey.GameCache(gameId),
+            entry =>
+            {
+                entry.SlidingExpiration = TimeSpan.FromDays(2);
+                return Context.Games.AsNoTracking()
+                    .Include(g => g.Divisions)
+                    .FirstOrDefaultAsync(x => x.Id == gameId, token);
+            }, token: token);
+
+        return game is null ? null : DetailedGameInfoModel.FromGame(game);
+    }
 
     public async Task<ArrayResponse<BasicGameInfoModel>> GetGameInfo(int count = 20, int skip = 0,
         CancellationToken token = default)
@@ -110,6 +136,7 @@ public class GameRepository(
         // 3. upcoming games: by start time, ascending
         // 4. ended games: by end time, descending
         Context.Games
+            .AsNoTracking()
             .Where(g => !g.Hidden)
             .OrderBy(g =>
                 g.EndTimeUtc <= DateTimeOffset.UtcNow
@@ -252,14 +279,43 @@ public class GameRepository(
     // Refactored by GZTimeWalker @ 2024/08/31
     public async Task<ScoreboardModel> GenScoreboard(Game game, CancellationToken token = default)
     {
-        Dictionary<int, ScoreboardItem> items; // participant id -> scoreboard item
+        Dictionary<int, ScoreboardItem> items;
         Dictionary<int, ChallengeInfo> challenges;
-        List<ChallengeItem> submissions;
+        Dictionary<int, DivisionItem> divisions;
+        Dictionary<int, ChallengeScoreMeta> challengeMetas;
+        List<SolveSnapshot> solveSnapshots;
 
         // 0. Begin transaction
         await using (var trans = await Context.Database.BeginTransactionAsync(token))
         {
-            // 1. Fetch all teams with their members from Participations, into ScoreboardItem
+            // 1. Fetch all divisions for this game
+            var divisionsQuery = await Context.Divisions.AsNoTracking().IgnoreAutoIncludes()
+                .Where(d => d.GameId == game.Id)
+                .Include(d => d.ChallengeConfigs)
+                .Select(d => new
+                {
+                    d.Id,
+                    d.Name,
+                    d.DefaultPermissions,
+                    ChallengeConfigs = d.ChallengeConfigs.Select(c => new DivisionChallengeItem
+                    {
+                        ChallengeId = c.ChallengeId,
+                        Permissions = c.Permissions
+                    }).ToList()
+                })
+                .ToListAsync(token);
+
+            divisions = divisionsQuery.ToDictionary(
+                d => d.Id,
+                d => new DivisionItem
+                {
+                    Id = d.Id,
+                    Name = d.Name,
+                    DefaultPermissions = d.DefaultPermissions,
+                    ChallengeConfigs = d.ChallengeConfigs.ToDictionary(c => c.ChallengeId)
+                });
+
+            // 2. Fetch all teams with their members from Participations, into ScoreboardItem
             items = await Context.Participations
                 .AsNoTracking()
                 .IgnoreAutoIncludes()
@@ -271,7 +327,7 @@ public class GameRepository(
                     Bio = p.Team.Bio,
                     Name = p.Team.Name,
                     Avatar = p.Team.AvatarUrl,
-                    Division = p.Division,
+                    DivisionId = p.DivisionId,
                     ParticipantId = p.Id,
                     TeamInfo = p.Team,
                     // pending fields: SolvedChallenges
@@ -280,63 +336,123 @@ public class GameRepository(
                     // update: only store accepted challenges
                 }).ToDictionaryAsync(i => i.ParticipantId, token);
 
-            // 2. Fetch all challenges from GameChallenges, into ChallengeInfo
-            challenges = await Context.GameChallenges
+            // 3. Fetch all challenges from GameChallenges, capture scoring metadata
+            var challengeRecords = await Context.GameChallenges
                 .AsNoTracking()
                 .IgnoreAutoIncludes()
                 .Where(c => c.GameId == game.Id && c.IsEnabled)
                 .OrderBy(c => c.Category)
                 .ThenBy(c => c.Title)
-                .Select(c => new ChallengeInfo
-                {
-                    Id = c.Id,
-                    Title = c.Title,
-                    Category = c.Category,
-                    Score = c.CurrentScore,
-                    SolvedCount = c.AcceptedCount,
-                    DisableBloodBonus = c.DisableBloodBonus,
-                    ScoreFreezeTimeUtc = c.ScoreFreezeTimeUtc
-                    // pending fields: Bloods
-                }).ToDictionaryAsync(c => c.Id, token);
+                .Select(c => new ChallengeRecord
+                (
+                    c.Id,
+                    new ChallengeScoreMeta(
+                        c.OriginalScore,
+                        c.MinScoreRate,
+                        c.Difficulty),
+                    new ChallengeInfo
+                    {
+                        Id = c.Id,
+                        Title = c.Title,
+                        Category = c.Category,
+                        Score = c.OriginalScore,
+                        SolvedCount = 0,
+                        DeadlineUtc = c.DeadlineUtc,
+                        ScoreFreezeTimeUtc = c.ScoreFreezeTimeUtc,
+                        DisableBloodBonus = c.DisableBloodBonus
+                    }
+                ))
+                .ToDictionaryAsync(c => c.Id, c => c, token);
 
-            // 3. fetch all needed submissions into a list of ChallengeItem
-            //    **take only the first accepted submission for each challenge & team**
-            submissions = await Context.Submissions
+            challenges = challengeRecords.ToDictionary(c => c.Key, c => c.Value.Info);
+            challengeMetas = challengeRecords.ToDictionary(c => c.Key, c => c.Value.Meta);
+
+            var challengeIds = challengeRecords.Keys.ToArray();
+
+            // 4. fetch all recorded first solves for this game
+            solveSnapshots = await Context.FirstSolves
                 .AsNoTracking()
-                .IgnoreAutoIncludes()
-                .Include(s => s.User)
-                .Include(s => s.GameChallenge)
-                .Include(s => s.Participation)
-                .Where(s => s.Status == AnswerResult.Accepted
-                            && s.GameId == game.Id
-                            && s.GameChallenge != null
-                            && s.GameChallenge.IsEnabled
-                            && s.Participation.Status == ParticipationStatus.Accepted)
-                .GroupBy(s => new { s.ChallengeId, s.ParticipationId })
-                .Where(g => g.Any())
-                .Select(g =>
-                    g.OrderBy(s => s.SubmitTimeUtc)
-                        .Take(1)
-                        .Select(s =>
-                            new ChallengeItem
-                            {
-                                Id = s.ChallengeId,
-                                UserName = s.UserName,
-                                SubmitTimeUtc = s.SubmitTimeUtc,
-                                ParticipantId = s.ParticipationId,
-                                // pending fields
-                                Score = 0,
-                                Type = SubmissionType.Normal
-                            }
-                        )
-                        .First()
-                )
+                .Join(Context.Participations.AsNoTracking(),
+                    fs => fs.ParticipationId,
+                    participation => participation.Id,
+                    (fs, participation) => new { fs, participation })
+                .Where(x => x.participation.GameId == game.Id &&
+                            x.participation.Status == ParticipationStatus.Accepted &&
+                            challengeIds.Contains(x.fs.ChallengeId))
+                .Join(Context.Submissions.AsNoTracking().IgnoreAutoIncludes().Include(s => s.User),
+                    x => x.fs.SubmissionId,
+                    submission => submission.Id,
+                    (x, submission) => new SolveSnapshot(
+                        x.fs.ChallengeId,
+                        x.fs.ParticipationId,
+                        submission.SubmitTimeUtc,
+                        submission.UserName))
                 .ToListAsync(token);
 
             await trans.CommitAsync(token);
         }
 
-        // 4. sort challenge items by submit time, and update the Score and Type fields
+        // Prepare solve metadata for scoring and statistics
+        Dictionary<int, int> challengeAcceptedCounts = [];
+        List<ScoreboardSolve> solves = [];
+
+        foreach (var snapshot in solveSnapshots)
+        {
+            if (!items.TryGetValue(snapshot.ParticipantId, out var scoreboardItem))
+                continue;
+
+            var division = scoreboardItem.DivisionId is { } div ? divisions.GetValueOrDefault(div) : null;
+
+            // Check if submission is within game time window
+            var withinGameWindow = snapshot.SubmitTimeUtc >= game.StartTimeUtc &&
+                                   snapshot.SubmitTimeUtc < game.EndTimeUtc;
+
+            // Check if submission is within challenge deadline (if deadline is set)
+            var challengeDeadline = challenges[snapshot.ChallengeId].DeadlineUtc;
+            var withinDeadline = !challengeDeadline.HasValue ||
+                                 snapshot.SubmitTimeUtc <= challengeDeadline.Value;
+
+            // Submission is only eligible for scoring if within both game window and deadline
+            var freezeTime = challenges[snapshot.ChallengeId].ScoreFreezeTimeUtc ?? game.EndTimeUtc;
+            var frozen = snapshot.SubmitTimeUtc >= freezeTime;
+            var withinValidSubmissionWindow = withinGameWindow && withinDeadline && !frozen;
+
+            if (frozen)
+                challenges[snapshot.ChallengeId].FrozenSolvedCount++;
+
+            var scoreEligible = withinValidSubmissionWindow &&
+                                CheckDivisionPermission(division, GamePermission.GetScore, snapshot.ChallengeId);
+
+            var affectDynamicScore = withinValidSubmissionWindow &&
+                                     CheckDivisionPermission(division, GamePermission.AffectDynamicScore,
+                                         snapshot.ChallengeId);
+
+            if (affectDynamicScore)
+                challengeAcceptedCounts[snapshot.ChallengeId] =
+                    challengeAcceptedCounts.GetValueOrDefault(snapshot.ChallengeId) + 1;
+
+            var bloodEligible = withinValidSubmissionWindow &&
+                                CheckDivisionPermission(division, GamePermission.GetBlood, snapshot.ChallengeId);
+
+            solves.Add(new ScoreboardSolve(
+                snapshot.ChallengeId,
+                snapshot.ParticipantId,
+                snapshot.SubmitTimeUtc,
+                snapshot.UserName,
+                scoreEligible,
+                bloodEligible));
+        }
+
+        foreach ((int challengeId, ChallengeInfo info) in challenges)
+        {
+            var meta = challengeMetas[challengeId];
+            var solvedCount = challengeAcceptedCounts.GetValueOrDefault(challengeId);
+            info.SolvedCount = solvedCount;
+            info.Score = GameChallenge.CalculateChallengeScore(meta.OriginalScore,
+                meta.MinScoreRate, meta.Difficulty, solvedCount);
+        }
+
+        // 5. sort challenge items by submit time, and update the Score and Type fields
         var noBonus = game.BloodBonus.NoBonus;
 
         float[] bloodFactors =
@@ -346,19 +462,28 @@ public class GameRepository(
             game.BloodBonus.ThirdBloodFactor
         ];
 
-        foreach (var item in submissions.OrderBy(s => s.SubmitTimeUtc))
+        foreach (var solve in solves.OrderBy(s => s.SubmitTimeUtc))
         {
             // skip if the team is not in the scoreboard
-            if (!items.TryGetValue(item.ParticipantId, out var scoreboardItem))
+            if (!items.TryGetValue(solve.ParticipantId, out var scoreboardItem))
                 continue;
 
-            var challenge = challenges[item.Id];
+            if (!challenges.TryGetValue(solve.ChallengeId, out var challenge))
+                continue;
 
-            var freezeTime = challenge.ScoreFreezeTimeUtc ?? game.EndTimeUtc;
-            var isFrozenSolve = freezeTime <= item.SubmitTimeUtc;
+            var item = new ChallengeItem
+            {
+                Id = solve.ChallengeId,
+                ParticipantId = solve.ParticipantId,
+                SubmitTimeUtc = solve.SubmitTimeUtc,
+                UserName = solve.UserName,
+                Type = solve.SubmitTimeUtc >= (challenge.ScoreFreezeTimeUtc ?? game.EndTimeUtc)
+                    ? SubmissionType.Late : SubmissionType.Normal,
+                Score = 0
+            };
 
-            // 4.1. generate bloods
-            if (!isFrozenSolve && challenge is { DisableBloodBonus: false, Bloods.Count: < 3 })
+            // 5.1. generate bloods
+            if (solve.BloodEligible && challenge is { DisableBloodBonus: false, Bloods.Count: < 3 })
             {
                 item.Type = challenge.Bloods.Count switch
                 {
@@ -367,6 +492,7 @@ public class GameRepository(
                     2 => SubmissionType.ThirdBlood,
                     _ => throw new UnreachableException()
                 };
+
                 challenge.Bloods.Add(new Blood
                 {
                     Id = scoreboardItem.Id,
@@ -376,15 +502,9 @@ public class GameRepository(
                 });
             }
 
-            if (isFrozenSolve)
+            // 5.2. update score
+            if (solve.ScoreEligible)
             {
-                item.Type = SubmissionType.Late;
-                item.Score = 0;
-                challenge.FrozenSolvedCount++;
-            }
-            else
-            {
-                // 4.2. update score
                 item.Score = noBonus
                     ? item.Type switch
                     {
@@ -401,50 +521,67 @@ public class GameRepository(
                         _ => throw new ArgumentException(nameof(item.Type))
                     };
             }
+            else
+            {
+                item.Score = 0;
+            }
 
-            // 4.3. update scoreboard item
+            // 5.3. update scoreboard item
             scoreboardItem.SolvedChallenges.Add(item);
+
+            if (!solve.ScoreEligible)
+                continue;
+
+            // only update last submission time for eligible solves,
+            // to prevent incorrectly ranking teams with ineligible
+            // late submissions above teams with eligible early submissions
             scoreboardItem.Score += item.Score;
             scoreboardItem.LastSubmissionTime = item.SubmitTimeUtc;
         }
 
-        // 5. sort scoreboard items by score and last submission time
+        // 6. sort scoreboard items by score and last submission time
         items = items.Values
             .OrderByDescending(i => i.Score)
             .ThenBy(i => i.LastSubmissionTime)
             .ToDictionary(i => i.Id); // team id -> scoreboard item
 
-        // 6. update rank and organization rank
-        var ranks = new Dictionary<string, int>();
+        // 7. update rank and organization rank
         var currentRank = 1;
-        Dictionary<string, HashSet<int>> orgTeams = new() { ["all"] = [] };
+        Dictionary<int, int> ranks = [];
+        Dictionary<int, HashSet<int>> topTeams = new() { [0] = [] };
+
         foreach (var item in items.Values)
         {
-            item.Rank = currentRank++;
+            var division = item.DivisionId is { } div ? divisions.GetValueOrDefault(div) : null;
 
-            if (item.Rank <= 10)
-                orgTeams["all"].Add(item.Id);
+            if (CheckDivisionPermission(division, GamePermission.RankOverall))
+            {
+                item.Rank = currentRank++;
 
-            if (item.Division is null)
+                if (item.Rank <= 10)
+                    topTeams[0].Add(item.Id);
+            }
+
+            if (division is null)
                 continue;
 
-            if (ranks.TryGetValue(item.Division, out var rank))
+            if (ranks.TryGetValue(division.Id, out var rank))
             {
                 item.DivisionRank = rank + 1;
-                ranks[item.Division]++;
+                ranks[division.Id]++;
                 if (item.DivisionRank <= 10)
-                    orgTeams[item.Division].Add(item.Id);
+                    topTeams[division.Id].Add(item.Id);
             }
             else
             {
                 item.DivisionRank = 1;
-                ranks[item.Division] = 1;
-                orgTeams[item.Division] = [item.Id];
+                ranks[division.Id] = 1;
+                topTeams[division.Id] = [item.Id];
             }
         }
 
         // 7. generate top timelines by solved challenges
-        var timelines = orgTeams.ToDictionary(
+        var timelines = topTeams.ToDictionary(
             i => i.Key,
             i => i.Value.Select(tid =>
                 {
@@ -476,9 +613,45 @@ public class GameRepository(
         {
             Challenges = challengesDict,
             Items = items,
+            Divisions = divisions,
             TimeLines = timelines,
             BloodBonusValue = game.BloodBonus.Val,
             UpdateTimeUtc = DateTimeOffset.UtcNow
         };
+    }
+
+    private readonly record struct ChallengeRecord(
+        int Id,
+        ChallengeScoreMeta Meta,
+        ChallengeInfo Info);
+
+    private readonly record struct ChallengeScoreMeta(
+        int OriginalScore,
+        double MinScoreRate,
+        double Difficulty);
+
+    private readonly record struct SolveSnapshot(
+        int ChallengeId,
+        int ParticipantId,
+        DateTimeOffset SubmitTimeUtc,
+        string? UserName);
+
+    private readonly record struct ScoreboardSolve(
+        int ChallengeId,
+        int ParticipantId,
+        DateTimeOffset SubmitTimeUtc,
+        string? UserName,
+        bool ScoreEligible,
+        bool BloodEligible);
+
+    private static bool CheckDivisionPermission(DivisionItem? division, GamePermission permission,
+        int? challengeId = null)
+    {
+        if (division is null)
+            return true;
+
+        return challengeId is { } id && division.ChallengeConfigs.TryGetValue(id, out var config)
+            ? config.Permissions.HasFlag(permission)
+            : division.DefaultPermissions.HasFlag(permission);
     }
 }

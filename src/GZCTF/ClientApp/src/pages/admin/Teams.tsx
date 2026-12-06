@@ -34,23 +34,22 @@ import { AdminPage } from '@Components/admin/AdminPage'
 import { TeamEditModal } from '@Components/admin/TeamEditModal'
 import { showErrorMsg } from '@Utils/Shared'
 import { useArrayResponse } from '@Hooks/useArrayResponse'
-import api, { TeamInfoModel, TeamWithDetailedUserInfo } from '@Api'
+import api, { TeamInfoModel } from '@Api'
 import misc from '@Styles/Misc.module.css'
 import tableClasses from '@Styles/Table.module.css'
-import tooltipClasses from '@Styles/Tooltip.module.css'
 
 const ITEM_COUNT_PER_PAGE = 30
 
 const Teams: FC = () => {
   const [page, setPage] = useState(1)
-  const [update, setUpdate] = useState(new Date())
+  const [update, setUpdate] = useState(0)
   const { data: teams, total, setData: setTeams, updateData: updateTeams } = useArrayResponse<TeamInfoModel>()
   const [hint, setHint] = useInputState('')
   const [searching, setSearching] = useState(false)
   const [disabled, setDisabled] = useState(false)
   const [current, setCurrent] = useState(0)
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
-  const [activeTeam, setActiveTeam] = useState<TeamWithDetailedUserInfo>({})
+  const [activeTeam, setActiveTeam] = useState<TeamInfoModel>({})
 
   const { t } = useTranslation()
   const viewport = useRef<HTMLDivElement>(null)
@@ -117,7 +116,7 @@ const Teams: FC = () => {
       })
       if (teams) updateTeams(teams.filter((x) => x.id !== team.id))
       setCurrent(current - 1)
-      setUpdate(new Date())
+      setUpdate((prev) => prev + 1)
     } catch (e: any) {
       showErrorMsg(e, t)
     } finally {
@@ -145,7 +144,7 @@ const Teams: FC = () => {
           a.id! < b.id! ? -1 : 1
         )
       )
-      setUpdate(new Date())
+      setUpdate((prev) => prev + 1)
     } catch (e: any) {
       showErrorMsg(e, t)
     } finally {
@@ -240,7 +239,7 @@ const Teams: FC = () => {
                           <Avatar.Group spacing="md">
                             {members &&
                               members.slice(0, 8).map((m) => (
-                                <Tooltip key={m.id} label={m.userName} withArrow classNames={tooltipClasses}>
+                                <Tooltip key={m.id} label={m.userName} withArrow>
                                   <Avatar alt="avatar" radius="xl" src={m.avatar}>
                                     {m.userName?.slice(0, 1) ?? 'U'}
                                   </Avatar>
@@ -317,7 +316,7 @@ const Teams: FC = () => {
           team={activeTeam}
           opened={isEditModalOpen}
           onClose={() => setIsEditModalOpen(false)}
-          mutateTeam={(team: TeamWithDetailedUserInfo) => {
+          mutateTeam={(team: TeamInfoModel) => {
             updateTeams(
               [team, ...(teams?.filter((n) => n.id !== team.id) ?? [])].sort((a, b) => (a.id! < b.id! ? -1 : 1))
             )

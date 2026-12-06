@@ -25,7 +25,7 @@ public class Server
         "vi-VN"
     ];
 
-    static readonly string LanguageWarning =
+    private static readonly string LanguageWarning =
         $"Warning: Current language {CultureInfo.CurrentCulture.DisplayName} is machine translated and may not be accurate.\n";
 
     internal static IStringLocalizer<Program> StaticLocalizer { get; } =
@@ -80,16 +80,14 @@ public class Server
         var localizer =
             context.HttpContext.RequestServices.GetRequiredService<IStringLocalizer<Program>>();
         if (context.ModelState.ErrorCount <= 0)
-            return new JsonResult(new RequestResponse(
-                localizer[nameof(Resources.Program.Model_ValidationFailed)]))
-            { StatusCode = 400 };
+            return RequestResponse.Result(
+                localizer[nameof(Resources.Program.Model_ValidationFailed)]);
 
         var error = context.ModelState.Values.Where(v => v.Errors.Count > 0)
             .Select(v => v.Errors.FirstOrDefault()?.ErrorMessage).FirstOrDefault();
 
-        return new JsonResult(new RequestResponse(error is [_, ..]
+        return RequestResponse.Result(error is [_, ..]
             ? error
-            : localizer[nameof(Resources.Program.Model_ValidationFailed)]))
-        { StatusCode = 400 };
+            : localizer[nameof(Resources.Program.Model_ValidationFailed)]);
     }
 }

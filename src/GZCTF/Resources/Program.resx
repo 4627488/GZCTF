@@ -347,6 +347,18 @@
   <data name="ContainerManager_DockerMode" xml:space="preserve">
     <value>Container mode：Docker Instance Container Controls</value>
   </data>
+  <data name="ContainerManager_ImageInspectFailed" xml:space="preserve">
+    <value>Failed to inspect container image {0}</value>
+  </data>
+  <data name="ContainerManager_ImageMissing" xml:space="preserve">
+    <value>Container image {0} is missing when creating the container</value>
+  </data>
+  <data name="ContainerManager_ImageNotFound" xml:space="preserve">
+    <value>Container image {0} is not present locally and the image pull policy does not allow pulling it</value>
+  </data>
+  <data name="ContainerManager_ImagePullFailed" xml:space="preserve">
+    <value>Failed to pull container image {0}</value>
+  </data>
   <data name="ContainerManager_K8sMode" xml:space="preserve">
     <value>Container Mode：K8s Cluster Pod Container Control</value>
   </data>
@@ -437,6 +449,9 @@
   <data name="File_SizeZero" xml:space="preserve">
     <value>Invalid file</value>
   </data>
+  <data name="File_TypeNotSupported" xml:space="preserve">
+    <value>File type not supported</value>
+  </data>
   <data name="FlagChecker_AnswerAccepted" xml:space="preserve">
     <value>[AC] Team [{0}] submitted the answer [{2}] for challenge [{1}]</value>
   </data>
@@ -481,6 +496,21 @@
   </data>
   <data name="Game_DeletionFailed" xml:space="preserve">
     <value>Failed to delete game, related files may have been corrupted, please try again</value>
+  </data>
+  <data name="Game_Exported" xml:space="preserve">
+    <value>Game "{0}" exported as {1}</value>
+  </data>
+  <data name="Game_ExportFailed" xml:space="preserve">
+    <value>Failed to export game "{0}"</value>
+  </data>
+  <data name="Game_Imported" xml:space="preserve">
+    <value>Game imported successfully (ID: {0}) from file {1}</value>
+  </data>
+  <data name="Game_ImportFailed" xml:space="preserve">
+    <value>Failed to import game from file {0}</value>
+  </data>
+  <data name="Game_ImportInvalidPackage" xml:space="preserve">
+    <value>Invalid game package format</value>
   </data>
   <data name="GameRepository_GameDeletionTeams" xml:space="preserve">
     <value>Cleaning up {1} team files for game {0}...</value>
@@ -571,6 +601,9 @@
   </data>
   <data name="Game_WriteupSubmitted" xml:space="preserve">
     <value>{0} successfully submitted {1} Write-Up</value>
+  </data>
+  <data name="Game_DivisionRequired" xml:space="preserve">
+    <value>Division is required for joining this game</value>
   </data>
   <data name="Header_Captain" xml:space="preserve">
     <value>Captain</value>
@@ -710,6 +743,9 @@
   <data name="Init_PostTitle" xml:space="preserve">
     <value>Welcome to GZ::CTF!</value>
   </data>
+  <data name="Init_XorKeyNotSet" xml:space="preserve">
+    <value>XorKey field is not configured, please check the platform startup configuration</value>
+  </data>
   <data name="InstanceRepository_ContainerAutoDestroy" xml:space="preserve">
     <value>{0} destroyed container [{2}] of challenge {1} automatically</value>
   </data>
@@ -762,7 +798,7 @@
     <value>Send mail: {0}</value>
   </data>
   <data name="MailSender_Template" xml:space="preserve">
-    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;Hello, {userName}!&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;If the above button is not valid, please copy this link to your browser: &lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you have not done so, please ignore this email. &lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
+    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;Hello, {userName}!&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;If the above button is not valid, please copy this link to your browser: &lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;If you have not done so, please ignore this email. &lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
   </data>
   <data name="MailSender_VerifyEmailButton" xml:space="preserve">
     <value>Verify Email</value>
@@ -945,7 +981,7 @@
     <value>Container does not exist</value>
   </data>
   <data name="Container_TestContainerCreated" xml:space="preserve">
-    <value>Successfully created test container {0}</value>
+    <value>Successfully created test container [{0}]</value>
   </data>
   <data name="File_CreationFailed" xml:space="preserve">
     <value>Failed to create file</value>
@@ -1054,5 +1090,47 @@
   </data>
   <data name="Init_StorageInitFailed" xml:space="preserve">
     <value>Failed to initialize storage provider: {0}</value>
+  </data>
+  <data name="Division_NotFound" xml:space="preserve">
+    <value>Division not found</value>
+  </data>
+  <data name="Challenge_SubmissionNoPermission" xml:space="preserve">
+    <value>No permission to submit flags</value>
+  </data>
+  <data name="Challenge_DeadlinePassed" xml:space="preserve">
+    <value>The deadline for this challenge has passed</value>
+  </data>
+  <data name="Account_PasskeyFailed" xml:space="preserve">
+    <value>Could not verify the passkey or account. Please try again.</value>
+  </data>
+  <data name="Account_PasskeyLimit" xml:space="preserve">
+    <value>You can register up to {0} passkeys.</value>
+  </data>
+  <data name="Auth_InvalidRequestToken" xml:space="preserve">
+    <value>Your request could not be verified. Please refresh the page and try again.</value>
+  </data>
+  <data name="Account_UserLockedOut" xml:space="preserve">
+    <value>Your account is temporarily locked. Please try again later.</value>
+  </data>
+  <data name="Account_PasskeyAdded" xml:space="preserve">
+    <value>Passkey added</value>
+  </data>
+  <data name="Account_PasskeyRenamed" xml:space="preserve">
+    <value>Passkey renamed</value>
+  </data>
+  <data name="Account_PasskeyRemoved" xml:space="preserve">
+    <value>Passkey removed</value>
+  </data>
+  <data name="Model_PasskeyCredentialRequired" xml:space="preserve">
+    <value>Passkey response is required</value>
+  </data>
+  <data name="Model_PasskeyCredentialTooLong" xml:space="preserve">
+    <value>Passkey response is too large</value>
+  </data>
+  <data name="Model_PasskeyNameRequired" xml:space="preserve">
+    <value>Passkey name is required</value>
+  </data>
+  <data name="Model_PasskeyNameTooLong" xml:space="preserve">
+    <value>Passkey name cannot exceed {1} characters</value>
   </data>
 </root>

@@ -3,6 +3,292 @@
 All notable changes to [**GZCTF**](https://github.com/GZTimeWalker/GZCTF) will be documented in this file.
 
 ---
+## [1.9.1](https://github.com/GZTimeWalker/GZCTF/compare/v1.9.0..v1.9.1) - 2026-10-26
+
+### ⛰️ Features
+
+- **(container)** add configurable Docker image pull policy (#606) - ([6dd4db](https://github.com/GZTimeWalker/GZCTF/commit/6dd4db)) by **GZTime**
+- add support for Passkeys (#598) - ([890a6c](https://github.com/GZTimeWalker/GZCTF/commit/890a6c)) by **Steve**
+
+### 🐛 Bug Fixes
+
+- **(frontend)** add file extensions to vite config plugin imports - ([e16794](https://github.com/GZTimeWalker/GZCTF/commit/e16794)) by **GZTime**
+- **(scoring)** keep default when a stored blood bonus is out of range - ([f52b58](https://github.com/GZTimeWalker/GZCTF/commit/f52b58)) by **王小路**
+
+### 🔨 Refactor
+
+- **(deps)** upgrade frontend dependencies - ([1e6ac3](https://github.com/GZTimeWalker/GZCTF/commit/1e6ac3)) by **GZTime**
+- **(deps)** upgrade NuGet packages and .NET SDK - ([8d0b17](https://github.com/GZTimeWalker/GZCTF/commit/8d0b17)) by **GZTime**
+
+### 📦 Other Changes
+
+- update GitHub Actions to latest major versions - ([65db1a](https://github.com/GZTimeWalker/GZCTF/commit/65db1a)) by **GZTime**
+
+---
+## [1.9.0](https://github.com/GZTimeWalker/GZCTF/compare/v1.8.7..v1.9.0) - 2026-10-03
+
+### ⛰️ Features
+
+- **(deps)** upgrading toolchain to TypeScript 7.0 focusing on frontend (#587) - ([2de8cf](https://github.com/GZTimeWalker/GZCTF/commit/2de8cf)) by **Copilot**
+
+### 🐛 Bug Fixes
+
+- **(about)** accept develop branch builds as official - ([04f860](https://github.com/GZTimeWalker/GZCTF/commit/04f860)) by **GZTime**
+
+### 🎨 Styling
+
+- **(about)** update about page - ([230168](https://github.com/GZTimeWalker/GZCTF/commit/230168)) by **GZTime**
+
+### 📦 Other Changes
+
+- remove Aliyun image mirror - ([4fffb1](https://github.com/GZTimeWalker/GZCTF/commit/4fffb1)) by **GZTime**
+- split Aliyun image mirror into self-hosted runner job - ([cbc7dd](https://github.com/GZTimeWalker/GZCTF/commit/cbc7dd)) by **GZTime**
+- push aliyun image without provenance attestations - ([82eb4a](https://github.com/GZTimeWalker/GZCTF/commit/82eb4a)) by **GZTime**
+
+---
+## [1.8.7](https://github.com/GZTimeWalker/GZCTF/compare/v1.8.6..v1.8.7) - 2026-07-05
+
+### ⛰️ Features
+
+- **(mail)** configuring SMTP server for no-authentication access (#586) - ([424893](https://github.com/GZTimeWalker/GZCTF/commit/424893)) by **Copilot**
+
+---
+## [1.8.6](https://github.com/GZTimeWalker/GZCTF/compare/v1.8.5..v1.8.6) - 2026-06-06
+
+### 🐛 Bug Fixes
+
+- **(web)** prevent table cell text wrapping with Mantine 9 - ([4bba99](https://github.com/GZTimeWalker/GZCTF/commit/4bba99)) by **GZTime**
+
+---
+## [1.8.5](https://github.com/GZTimeWalker/GZCTF/compare/v1.8.4..v1.8.5) - 2026-05-01
+
+### ⛰️ Features
+
+- **(storage)** stream compression directly to S3 without intermediate buffering - ([7a2bca](https://github.com/GZTimeWalker/GZCTF/commit/7a2bca)) by **GZTime**
+- **(storage)** add compression support for file uploads - ([674a52](https://github.com/GZTimeWalker/GZCTF/commit/674a52)) by **GZTime**
+
+### 🐛 Bug Fixes
+
+- **(scoreboard)** reset scrolling text measurement when text prop changes - ([c42701](https://github.com/GZTimeWalker/GZCTF/commit/c42701)) by **GZTime**
+- **(team)** pass correct user to RemoveUserParticipations when kicking member - ([3bc125](https://github.com/GZTimeWalker/GZCTF/commit/3bc125)) by **GZTime**
+- **(traffic)** archive traffic records before container destruction - ([393884](https://github.com/GZTimeWalker/GZCTF/commit/393884)) by **GZTime**
+- **(traffic)** resolve race conditions and fire-and-forget in traffic recording - ([18beb2](https://github.com/GZTimeWalker/GZCTF/commit/18beb2)) by **GZTime**
+
+### 🔨 Refactor
+
+- Traffic capture for platform proxy (#574) - ([d20bd9](https://github.com/GZTimeWalker/GZCTF/commit/d20bd9)) by **GZTime**
+
+---
+## [1.8.4](https://github.com/GZTimeWalker/GZCTF/compare/v1.8.3..v1.8.4) - 2026-04-25
+
+### 🐛 Bug Fixes
+
+- **(captcha)** reset Turnstile token after form submission to prevent reuse - ([e53141](https://github.com/GZTimeWalker/GZCTF/commit/e53141)) by **GZTime**
+- **(division)** ensure inviteCode is always set in model - ([850ef3](https://github.com/GZTimeWalker/GZCTF/commit/850ef3)) by **GZTime**
+- **(style)** radar chart not centered - ([92832e](https://github.com/GZTimeWalker/GZCTF/commit/92832e)) by **GZTime**
+
+### 🎨 Styling
+
+- **(badge)** temporary fix Badge styles in mantine v9 - ([a807ee](https://github.com/GZTimeWalker/GZCTF/commit/a807ee)) by **GZTime**
+- **(recent_game)** use Text instead of Badge - ([009430](https://github.com/GZTimeWalker/GZCTF/commit/009430)) by **GZTime**
+- **(traffic)** improve layout of Traffic & Challenge items - ([25a44f](https://github.com/GZTimeWalker/GZCTF/commit/25a44f)) by **GZTime**
+
+### 🔨 Refactor
+
+- **(deps)** upgrade mantine to v9 - ([e2bcd1](https://github.com/GZTimeWalker/GZCTF/commit/e2bcd1)) by **GZTime**
+
+---
+## [1.8.3](https://github.com/GZTimeWalker/GZCTF/compare/v1.8.2..v1.8.3) - 2026-03-15
+
+### 🔨 Refactor
+
+- **(deps)** upgrade to vite 8 - ([a98027](https://github.com/GZTimeWalker/GZCTF/commit/a98027)) by **GZTime**
+
+---
+## [1.8.2](https://github.com/GZTimeWalker/GZCTF/compare/v1.8.1..v1.8.2) - 2026-02-26
+
+### 🐛 Bug Fixes
+
+- **(game)** flush cache after transaction committed - ([9d92b8](https://github.com/GZTimeWalker/GZCTF/commit/9d92b8)) by **GZTime**
+- **(game)** prevent incorrectly team ranking with ineligible submissions - ([05d04a](https://github.com/GZTimeWalker/GZCTF/commit/05d04a)) by **GZTime**
+
+---
+## [1.8.1](https://github.com/GZTimeWalker/GZCTF/compare/v1.8.0..v1.8.1) - 2026-01-05
+
+### ⛰️ Features
+
+- Update to Docker Engine v29 - ([0f39be](https://github.com/GZTimeWalker/GZCTF/commit/0f39be)) by **GZTime**
+
+---
+## [1.8.0](https://github.com/GZTimeWalker/GZCTF/compare/v1.7.2..v1.8.0) - 2025-12-11
+
+### ⛰️ Features
+
+- **(container)** custom network mode for challenges (#534) - ([e9300a](https://github.com/GZTimeWalker/GZCTF/commit/e9300a)) by **GZTime**
+- **(docker-provider)** update network naming to use configurable challenge network prefix - ([b7b5cd](https://github.com/GZTimeWalker/GZCTF/commit/b7b5cd)) by **GZTime**
+- **(transfer)** add NetworkMode to TransferChallenge - ([939819](https://github.com/GZTimeWalker/GZCTF/commit/939819)) by **GZTime**
+
+### 🐛 Bug Fixes
+
+- **(cache)** reorder cache flushing calls in GameRepository - ([4d3e23](https://github.com/GZTimeWalker/GZCTF/commit/4d3e23)) by **GZTime**
+- **(challenge)** set default score to 0 in challenge preview - ([f20f35](https://github.com/GZTimeWalker/GZCTF/commit/f20f35)) by **GZTime**
+- **(configs)** update ForwardedOptions to support new proxy and network properties - ([58f66a](https://github.com/GZTimeWalker/GZCTF/commit/58f66a)) by **GZTime**
+- **(frontend)** exclude isPinned from post update payload - ([6ffaab](https://github.com/GZTimeWalker/GZCTF/commit/6ffaab)) by **FazaN CyberSec**
+
+### 🔨 Refactor
+
+- Index cache control, CSP generation and improve language extraction logic - ([377cf4](https://github.com/GZTimeWalker/GZCTF/commit/377cf4)) by **GZTime**
+
+---
+## [1.7.2](https://github.com/GZTimeWalker/GZCTF/compare/v1.7.1..v1.7.2) - 2025-11-18
+
+### ⛰️ Features
+
+- **(import)** preserve attachment file names - ([bafc70](https://github.com/GZTimeWalker/GZCTF/commit/bafc70)) by **GZTime**
+- **(writeups)** enhance writeup management with division support and filtering - ([da9c07](https://github.com/GZTimeWalker/GZCTF/commit/da9c07)) by **GZTime**
+
+### 🐛 Bug Fixes
+
+- **(challenge)** remove the minimum value of the storage limit - ([5335a7](https://github.com/GZTimeWalker/GZCTF/commit/5335a7)) by **GZTime**
+- **(game)** use a consistent timestamp for writeup deadline and file naming - ([73fded](https://github.com/GZTimeWalker/GZCTF/commit/73fded)) by **GZTime**
+- **(i18n)** enhance language context management - ([69a85e](https://github.com/GZTimeWalker/GZCTF/commit/69a85e)) by **GZTime**
+- **(import)** add flag template handling in game import service and tests - ([2ccc7e](https://github.com/GZTimeWalker/GZCTF/commit/2ccc7e)) by **GZTime**
+- **(style)** ParticipationItem may overflow when bio too ling - ([b37c4d](https://github.com/GZTimeWalker/GZCTF/commit/b37c4d)) by **GZTime**
+
+### 🔨 Refactor
+
+- **(flag)** dynamic generation and validation logic - ([9c8fdc](https://github.com/GZTimeWalker/GZCTF/commit/9c8fdc)) by **GZTime**
+
+---
+## [1.7.1](https://github.com/GZTimeWalker/GZCTF/compare/v1.7.0..v1.7.1) - 2025-11-11
+
+### ⛰️ Features
+
+- **(game)** add division validation and required message for game joining - ([a02324](https://github.com/GZTimeWalker/GZCTF/commit/a02324)) by **GZTime**
+- **(game)** do not trim flags - ([2b0c0f](https://github.com/GZTimeWalker/GZCTF/commit/2b0c0f)) by **GZTime**
+- **(model)** add transfer models and game export / import support (#512) - ([d30b15](https://github.com/GZTimeWalker/GZCTF/commit/d30b15)) by **GZTime**
+
+### 🐛 Bug Fixes
+
+- **(blob)** filename extraction from content-disposition header - ([84a69b](https://github.com/GZTimeWalker/GZCTF/commit/84a69b)) by **GZTime**
+- **(challenge)** can not save update when there is no new instances - ([e69d02](https://github.com/GZTimeWalker/GZCTF/commit/e69d02)) by **GZTime**
+- **(divisions)** update joinable divisions handling - ([e2c2b5](https://github.com/GZTimeWalker/GZCTF/commit/e2c2b5)) by **GZTime**
+- **(export)** do not load flags for dynamic challenges - ([9371f0](https://github.com/GZTimeWalker/GZCTF/commit/9371f0)) by **GZTime**
+- **(handler)** return 405 for unsupported HTTP methods - ([4e4dbf](https://github.com/GZTimeWalker/GZCTF/commit/4e4dbf)) by **GZTime**
+- **(import)** increase file size limit for game import and clean up validation logging - ([51ba6a](https://github.com/GZTimeWalker/GZCTF/commit/51ba6a)) by **GZTime**
+- **(import)** division names lost during game import (#514) - ([a64061](https://github.com/GZTimeWalker/GZCTF/commit/a64061)) by **Copilot**
+- **(invite_code)** fix game join modal and admin division management - ([56bcd9](https://github.com/GZTimeWalker/GZCTF/commit/56bcd9)) by **GZTime**
+- **(posts)** update PostEditModel to an universal and clear logic - ([695ff2](https://github.com/GZTimeWalker/GZCTF/commit/695ff2)) by **GZTime**
+- **(prelaunch)** add error message for unconfigured XorKey - ([6d7077](https://github.com/GZTimeWalker/GZCTF/commit/6d7077)) by **GZTime**
+- **(style)** Tooltip.Floating class name is not configured - ([d1b0e8](https://github.com/GZTimeWalker/GZCTF/commit/d1b0e8)) by **GZTime**
+- **(style)** adjust the font size of anchors in the game page - ([f27ad3](https://github.com/GZTimeWalker/GZCTF/commit/f27ad3)) by **GZTime**
+
+### 🎨 Styling
+
+- **(events)** create IconBadge for user and team display - ([45a7e1](https://github.com/GZTimeWalker/GZCTF/commit/45a7e1)) by **GZTime**
+
+### 🔨 Refactor
+
+- **(admin)** use fixed layout table to manage column widths - ([981adb](https://github.com/GZTimeWalker/GZCTF/commit/981adb)) by **GZTime**
+
+### 🧪 Tests
+
+- **(game)** add leave game tests - ([55bfba](https://github.com/GZTimeWalker/GZCTF/commit/55bfba)) by **GZTime**
+- **(join)** add division invitation code integration tests - ([71419d](https://github.com/GZTimeWalker/GZCTF/commit/71419d)) by **GZTime**
+
+---
+## [1.7.0](https://github.com/GZTimeWalker/GZCTF/compare/v1.6.2..v1.7.0) - 2025-11-01
+
+### ⛰️ Features
+
+- **(api)** Implement Division Management in Game Controller - ([96dc27](https://github.com/GZTimeWalker/GZCTF/commit/96dc27)) by **GZTime**
+- **(aspire)** auto create bucket - ([8e3450](https://github.com/GZTimeWalker/GZCTF/commit/8e3450)) by **Steven He**
+- **(aspire)** configure S3-compatible storage service discovery and default bucket - ([92c5b3](https://github.com/GZTimeWalker/GZCTF/commit/92c5b3)) by **Steven He**
+- **(aspire)** add S3-compatible storage support - ([de0c11](https://github.com/GZTimeWalker/GZCTF/commit/de0c11)) by **Steven He**
+- **(challenge)** add deadline feature to challenges modal - ([dbbb98](https://github.com/GZTimeWalker/GZCTF/commit/dbbb98)) by **GZTime**
+- **(countdown)** improve timeout handling in Countdown component - ([e19679](https://github.com/GZTimeWalker/GZCTF/commit/e19679)) by **GZTime**
+- **(deadline)** add logic for challenge deadline - ([c13a91](https://github.com/GZTimeWalker/GZCTF/commit/c13a91)) by **GZTime**
+- **(division)** update division logic - ([430b78](https://github.com/GZTimeWalker/GZCTF/commit/430b78)) by **GZTime**
+- **(division)** add challenge configs to division create and edit models - ([52472d](https://github.com/GZTimeWalker/GZCTF/commit/52472d)) by **GZTime**
+- **(division)** update participation model to use divisionId - ([8ad697](https://github.com/GZTimeWalker/GZCTF/commit/8ad697)) by **GZTime**
+- **(docs)** update images in README - ([8e8d9f](https://github.com/GZTimeWalker/GZCTF/commit/8e8d9f)) by **GZTime**
+- **(frontend)** adjust the behavior of components - ([f5ab77](https://github.com/GZTimeWalker/GZCTF/commit/f5ab77)) by **GZTime**
+- **(frontend)** add division management functionality - ([836e49](https://github.com/GZTimeWalker/GZCTF/commit/836e49)) by **GZTime**
+- **(game)** flush scoreboard cache - ([192c9c](https://github.com/GZTimeWalker/GZCTF/commit/192c9c)) by **GZTime**
+- **(game)** add game join check info model and API endpoint - ([3388ce](https://github.com/GZTimeWalker/GZCTF/commit/3388ce)) by **GZTime**
+- **(integration)** enhance logging and initialization for K3s and object-storage containers - ([ec4e1b](https://github.com/GZTimeWalker/GZCTF/commit/ec4e1b)) by **GZTime**
+- **(migrations)** migrate divisions from JSON to new Divisions table - ([c2597c](https://github.com/GZTimeWalker/GZCTF/commit/c2597c)) by **GZTime**
+- **(model)** update model and division card design - ([bc843a](https://github.com/GZTimeWalker/GZCTF/commit/bc843a)) by **GZTime**
+- **(model)** Enhance division permissions and challenge visibility in game logic - ([039c7c](https://github.com/GZTimeWalker/GZCTF/commit/039c7c)) by **GZTime**
+- **(permission)** add RequireReview permission - ([d9a0e5](https://github.com/GZTimeWalker/GZCTF/commit/d9a0e5)) by **GZTime**
+- **(permission)** add AffectDynamicScore - ([7e27ea](https://github.com/GZTimeWalker/GZCTF/commit/7e27ea)) by **GZTime**
+- **(practice)** update practice mode functionality - ([9ee56c](https://github.com/GZTimeWalker/GZCTF/commit/9ee56c)) by **GZTime**
+- **(scoreboard)** replace Input component with ScrollingText for title display - ([cbca52](https://github.com/GZTimeWalker/GZCTF/commit/cbca52)) by **GZTime**
+- **(scoreboard)** update division mapping and improve rank display - ([5d2572](https://github.com/GZTimeWalker/GZCTF/commit/5d2572)) by **GZTime**
+- **(scoreboard)** refactor scoreboard components to use divisionId and improve data handling - ([2d0e4e](https://github.com/GZTimeWalker/GZCTF/commit/2d0e4e)) by **GZTime**
+- **(storage)** update package versions and improve S3BlobStorage implementation - ([79642b](https://github.com/GZTimeWalker/GZCTF/commit/79642b)) by **GZTime**
+- **(storage)** switch to self-maintenance underlying storage implementation - ([731f08](https://github.com/GZTimeWalker/GZCTF/commit/731f08)) by **GZTime**
+- **(task-status)** add 'Unhealthy' status to TaskStatus enum - ([28b3a2](https://github.com/GZTimeWalker/GZCTF/commit/28b3a2)) by **GZTime**
+- **(task-status)** add 'Degraded' status to TaskStatus enum and update color mapping - ([adf4e6](https://github.com/GZTimeWalker/GZCTF/commit/adf4e6)) by **GZTime**
+- **(test)** add [ExcludeFromCodeCoverage] attributes to some classes - ([33cde7](https://github.com/GZTimeWalker/GZCTF/commit/33cde7)) by **GZTime**
+- **(tests)** add tests for admin download of writeups and submission sheet validation - ([045523](https://github.com/GZTimeWalker/GZCTF/commit/045523)) by **GZTime**
+- **(tests)** add dynamic container challenge test with flag retrieval - ([37af4d](https://github.com/GZTimeWalker/GZCTF/commit/37af4d)) by **GZTime**
+- **(tests)** enhance integration tests with K3s and S3-compatible storage - ([a581ac](https://github.com/GZTimeWalker/GZCTF/commit/a581ac)) by **GZTime**
+- **(tests)** update EditControllerTests to include TCP flag retrieval - ([488431](https://github.com/GZTimeWalker/GZCTF/commit/488431)) by **GZTime**
+- **(tests)** add comprehensive CI integration and unit tests with Testcontainers (#501) - ([a5d52e](https://github.com/GZTimeWalker/GZCTF/commit/a5d52e)) by **Copilot**
+- add pingfall settings - ([8d0cff](https://github.com/GZTimeWalker/GZCTF/commit/8d0cff)) by **Reverier-Xu**
+- always flush scoreboard cache after submission processing - ([30514a](https://github.com/GZTimeWalker/GZCTF/commit/30514a)) by **GZTime**
+- improved cache handling and detailed game info retrieval - ([2f30c4](https://github.com/GZTimeWalker/GZCTF/commit/2f30c4)) by **GZTime**
+- Add .NET Aspire support for automatic deployment and enhanced observability (#503) - ([c4fd0f](https://github.com/GZTimeWalker/GZCTF/commit/c4fd0f)) by **Copilot**
+- add FirstSolves table and refactor challenge submission logic (#500) - ([53c6b0](https://github.com/GZTimeWalker/GZCTF/commit/53c6b0)) by **GZTime**
+- add FirstSolves table and refactor challenge submission logic - ([9f8212](https://github.com/GZTimeWalker/GZCTF/commit/9f8212)) by **GZTime**
+- Add new Divisions and DivisionChallengeConfig entities with migration - ([434f6d](https://github.com/GZTimeWalker/GZCTF/commit/434f6d)) by **GZTime**
+
+### 🐛 Bug Fixes
+
+- **(aspire)** workaround localhost service discovery - ([095fd5](https://github.com/GZTimeWalker/GZCTF/commit/095fd5)) by **Steven He**
+- **(aspire)** set default bucket - ([960c3a](https://github.com/GZTimeWalker/GZCTF/commit/960c3a)) by **Steven He**
+- **(aspire)** correct S3-compatible storage connection string - ([50b5be](https://github.com/GZTimeWalker/GZCTF/commit/50b5be)) by **Steven He**
+- **(aspire)** ensure initialization order - ([bd5ce2](https://github.com/GZTimeWalker/GZCTF/commit/bd5ce2)) by **Steven He**
+- **(cache)** type mismatch for recent games - ([3c959c](https://github.com/GZTimeWalker/GZCTF/commit/3c959c)) by **GZTime**
+- **(challenge)** update isEnabled will change deadline - ([0f789e](https://github.com/GZTimeWalker/GZCTF/commit/0f789e)) by **GZTime**
+- **(controller)** participation retrieval in GameController - ([385adf](https://github.com/GZTimeWalker/GZCTF/commit/385adf)) by **GZTime**
+- **(edit)** get challenge solve count from scoreboard cache - ([7a61d8](https://github.com/GZTimeWalker/GZCTF/commit/7a61d8)) by **GZTime**
+- **(excel)** handle unranked / no division case - ([d4288d](https://github.com/GZTimeWalker/GZCTF/commit/d4288d)) by **GZTime**
+- **(frontend)** GameJoinModal and GameDivisionManagement components - ([f4137e](https://github.com/GZTimeWalker/GZCTF/commit/f4137e)) by **GZTime**
+- **(game)** division permissions handling for auto-acceptance - ([57b985](https://github.com/GZTimeWalker/GZCTF/commit/57b985)) by **GZTime**
+- **(game)** streamline challenge score calculation - ([12603e](https://github.com/GZTimeWalker/GZCTF/commit/12603e)) by **GZTime**
+- **(game)** deadline check - ([36acef](https://github.com/GZTimeWalker/GZCTF/commit/36acef)) by **GZTime**
+- **(kubernetes)** correct service port configuration - ([a85ab5](https://github.com/GZTimeWalker/GZCTF/commit/a85ab5)) by **GZTime**
+- **(migration)** IP address column handling - ([633c0c](https://github.com/GZTimeWalker/GZCTF/commit/633c0c)) by **GZTime**
+- **(number)** add getInputNumber utility for input handling - ([837d3a](https://github.com/GZTimeWalker/GZCTF/commit/837d3a)) by **GZTime**
+- **(participation)** update status will clear division - ([dc88b3](https://github.com/GZTimeWalker/GZCTF/commit/dc88b3)) by **GZTime**
+- **(participation)** always flush scoreboard when update division - ([dafc81](https://github.com/GZTimeWalker/GZCTF/commit/dafc81)) by **GZTime**
+- **(signalr)** add custom serializer options for IPAddress - ([7f2051](https://github.com/GZTimeWalker/GZCTF/commit/7f2051)) by **GZTime**
+- **(typescript)** tsc not run as expected - ([4193bb](https://github.com/GZTimeWalker/GZCTF/commit/4193bb)) by **GZTime**
+- typos and missing challenge ID - ([85900b](https://github.com/GZTimeWalker/GZCTF/commit/85900b)) by **GZTime**
+
+### 🎨 Styling
+
+- **(permission)** refactor permission rendering - ([5861cc](https://github.com/GZTimeWalker/GZCTF/commit/5861cc)) by **GZTime**
+
+### 🚀 Performances
+
+- **(instance)** optimize instance creation for game challenges and participations - ([a82f10](https://github.com/GZTimeWalker/GZCTF/commit/a82f10)) by **GZTime**
+
+### 🔨 Refactor
+
+- **(game)** update challenge metadata handling and improve data structure - ([96979f](https://github.com/GZTimeWalker/GZCTF/commit/96979f)) by **GZTime**
+- **(participation)** simplify status update logic and ensure scoreboard flush - ([064062](https://github.com/GZTimeWalker/GZCTF/commit/064062)) by **GZTime**
+
+### 🧪 Tests
+
+- **(storage)** add IBlobStorage tests - ([df3473](https://github.com/GZTimeWalker/GZCTF/commit/df3473)) by **GZTime**
+- add integration tests for repository data operations (#507) - ([7a9a52](https://github.com/GZTimeWalker/GZCTF/commit/7a9a52)) by **Copilot**
+- tidy up integration test - ([84a85f](https://github.com/GZTimeWalker/GZCTF/commit/84a85f)) by **GZTime**
+- add comprehensive integration tests (#505) - ([1a77e3](https://github.com/GZTimeWalker/GZCTF/commit/1a77e3)) by **Copilot**
+
+---
 ## [1.6.2](https://github.com/GZTimeWalker/GZCTF/compare/v1.6.1..v1.6.2) - 2025-10-04
 
 ### ⛰️ Features

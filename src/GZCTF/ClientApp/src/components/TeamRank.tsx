@@ -28,7 +28,7 @@ export const TeamRank: FC<CardProps> = (props) => {
   const { id } = useParams()
   const numId = parseInt(id ?? '-1')
   const navigate = useNavigate()
-  const { teamInfo, error } = useGameTeamInfo(numId)
+  const { teamInfo, game, error } = useGameTeamInfo(numId)
 
   const clipboard = useClipboard()
   const isMobile = useIsMobile(1080)
@@ -36,6 +36,12 @@ export const TeamRank: FC<CardProps> = (props) => {
   const { t } = useTranslation()
 
   const solved = (teamInfo?.rank?.solvedCount ?? 0) / (teamInfo?.challengeCount ?? 1)
+
+  // plain derivation: the result is a primitive, so memoizing it brings nothing
+  const division =
+    teamInfo?.rank?.divisionId && game?.divisions
+      ? (game.divisions.find((d) => d.id === teamInfo.rank!.divisionId)?.name ?? '')
+      : null
 
   useEffect(() => {
     if (error?.status === ErrorCodes.GameEnded) {
@@ -75,17 +81,17 @@ export const TeamRank: FC<CardProps> = (props) => {
               <Title order={3} lineClamp={1}>
                 {rank?.name ?? 'Team'}
               </Title>
-              {rank?.division && (
+              {division && (
                 <Badge size="xs" variant="outline">
-                  {rank.division}
+                  {division}
                 </Badge>
               )}
             </Stack>
           </Skeleton>
         </Group>
         <Group grow ta="center">
-          {item(t('game.label.score_table.rank_total'), rank?.rank)}
-          {rank?.division && item(t('game.label.score_table.rank_division'), rank?.divisionRank)}
+          {item(t('game.label.score_table.rank_total'), rank?.rank || '-')}
+          {division && item(t('game.label.score_table.rank_division'), rank?.divisionRank)}
           {item(t('game.label.score_table.score'), rank?.score)}
           {item(t('game.label.score_table.solved_count'), rank?.solvedCount)}
         </Group>

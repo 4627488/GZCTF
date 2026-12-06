@@ -349,6 +349,18 @@
   <data name="ContainerManager_DockerMode" xml:space="preserve">
     <value>Mode conteneur：Contrôles de conteneur d'instance Docker</value>
   </data>
+  <data name="ContainerManager_ImageInspectFailed" xml:space="preserve">
+    <value>Échec de l'inspection de l'image du conteneur {0}</value>
+  </data>
+  <data name="ContainerManager_ImageMissing" xml:space="preserve">
+    <value>L'image du conteneur {0} est absente lors de la création du conteneur</value>
+  </data>
+  <data name="ContainerManager_ImageNotFound" xml:space="preserve">
+    <value>L'image du conteneur {0} n'est pas présente localement et la stratégie de téléchargement des images ne permet pas de la télécharger</value>
+  </data>
+  <data name="ContainerManager_ImagePullFailed" xml:space="preserve">
+    <value>Échec du téléchargement de l'image du conteneur {0}</value>
+  </data>
   <data name="ContainerManager_K8sMode" xml:space="preserve">
     <value>Mode Conteneur：Contrôle de conteneur de pod de cluster K8s</value>
   </data>
@@ -444,6 +456,9 @@
   <data name="File_SizeZero" xml:space="preserve">
     <value>Fichier invalide</value>
   </data>
+  <data name="File_TypeNotSupported" xml:space="preserve">
+    <value>Type de fichier non pris en charge</value>
+  </data>
   <data name="FlagChecker_AnswerAccepted" xml:space="preserve">
     <value>[AC] Équipe [{0}] a soumis la réponse [{2}] pour le défi [{1}]</value>
   </data>
@@ -494,6 +509,21 @@
       Échec de la suppression du jeu, les fichiers associés peuvent avoir été corrompus, veuillez
       réessayer
     </value>
+  </data>
+  <data name="Game_Exported" xml:space="preserve">
+    <value>Jeu « {0} » exporté sous {1}</value>
+  </data>
+  <data name="Game_ExportFailed" xml:space="preserve">
+    <value>Échec de l'exportation du jeu « {0} »</value>
+  </data>
+  <data name="Game_Imported" xml:space="preserve">
+    <value>Jeu importé avec succès (ID : {0}) depuis le fichier {1}</value>
+  </data>
+  <data name="Game_ImportFailed" xml:space="preserve">
+    <value>Échec de l'importation du jeu depuis le fichier {0}</value>
+  </data>
+  <data name="Game_ImportInvalidPackage" xml:space="preserve">
+    <value>Format de package de jeu invalide</value>
   </data>
   <data name="GameRepository_GameDeletionTeams" xml:space="preserve">
     <value>Nettoyage des fichiers de l'équipe {1} pour le jeu {0}...</value>
@@ -584,6 +614,9 @@
   </data>
   <data name="Game_WriteupSubmitted" xml:space="preserve">
     <value>{0} a soumis avec succès {1} Write-Up</value>
+  </data>
+  <data name="Game_DivisionRequired" xml:space="preserve">
+    <value>La sélection d'une division est requise pour rejoindre ce jeu</value>
   </data>
   <data name="Header_Captain" xml:space="preserve">
     <value>Capitaine</value>
@@ -722,6 +755,9 @@
   </data>
   <data name="Init_PostTitle" xml:space="preserve">
     <value>Bienvenue sur GZ::CTF !</value>
+  </data>
+  <data name="Init_XorKeyNotSet" xml:space="preserve">
+    <value>Le champ XorKey n'est pas configuré, veuillez vérifier la configuration de démarrage de la plateforme</value>
   </data>
   <data name="InstanceRepository_ContainerAutoDestroy" xml:space="preserve">
     <value>{0} a détruit automatiquement le conteneur [{2}] du défi {1}</value>
@@ -958,7 +994,7 @@
     <value>Le conteneur n'existe pas</value>
   </data>
   <data name="Container_TestContainerCreated" xml:space="preserve">
-    <value>Conteneur de test {0} créé avec succès</value>
+    <value>Conteneur de test [{0}] créé avec succès</value>
   </data>
   <data name="File_CreationFailed" xml:space="preserve">
     <value>Échec de la création du fichier</value>
@@ -1067,5 +1103,47 @@
   </data>
   <data name="Init_StorageInitFailed" xml:space="preserve">
     <value>Échec de l'initialisation du fournisseur de stockage : {0}</value>
+  </data>
+  <data name="Division_NotFound" xml:space="preserve">
+    <value>Division introuvable</value>
+  </data>
+  <data name="Challenge_SubmissionNoPermission" xml:space="preserve">
+    <value>Vous n'avez pas l'autorisation de soumettre des flags</value>
+  </data>
+  <data name="Challenge_DeadlinePassed" xml:space="preserve">
+    <value>La date limite pour ce challenge est dépassée</value>
+  </data>
+  <data name="Account_PasskeyFailed" xml:space="preserve">
+    <value>Impossible de vérifier la clé d’accès ou le compte. Veuillez réessayer.</value>
+  </data>
+  <data name="Account_PasskeyLimit" xml:space="preserve">
+    <value>Vous pouvez enregistrer jusqu’à {0} clés d’accès.</value>
+  </data>
+  <data name="Auth_InvalidRequestToken" xml:space="preserve">
+    <value>Votre demande n’a pas pu être vérifiée. Actualisez la page et réessayez.</value>
+  </data>
+  <data name="Account_UserLockedOut" xml:space="preserve">
+    <value>Votre compte est temporairement verrouillé. Veuillez réessayer plus tard.</value>
+  </data>
+  <data name="Account_PasskeyAdded" xml:space="preserve">
+    <value>Clé d’accès ajoutée</value>
+  </data>
+  <data name="Account_PasskeyRenamed" xml:space="preserve">
+    <value>Clé d’accès renommée</value>
+  </data>
+  <data name="Account_PasskeyRemoved" xml:space="preserve">
+    <value>Clé d’accès supprimée</value>
+  </data>
+  <data name="Model_PasskeyCredentialRequired" xml:space="preserve">
+    <value>La réponse de la clé d’accès est requise</value>
+  </data>
+  <data name="Model_PasskeyCredentialTooLong" xml:space="preserve">
+    <value>La réponse de la clé d’accès est trop volumineuse</value>
+  </data>
+  <data name="Model_PasskeyNameRequired" xml:space="preserve">
+    <value>Le nom de la clé d’accès est requis</value>
+  </data>
+  <data name="Model_PasskeyNameTooLong" xml:space="preserve">
+    <value>Le nom de la clé d’accès ne doit pas dépasser {1} caractères</value>
   </data>
 </root>

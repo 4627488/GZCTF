@@ -144,7 +144,6 @@ public class X25519KeyPair
     }
 }
 
-
 public class Ed25519KeyPair
 {
     /// <summary>
@@ -358,7 +357,7 @@ public partial class ClientConfig
             serviceProvider.GetRequiredService<IOptionsSnapshot<ContainerProvider>>().Value,
             serviceProvider.GetRequiredService<IOptionsSnapshot<ManagedConfig>>().Value);
 
-    static ClientConfig FromConfigs(GlobalConfig globalConfig, ContainerPolicy containerPolicy,
+    private static ClientConfig FromConfigs(GlobalConfig globalConfig, ContainerPolicy containerPolicy,
         ContainerProvider containerProvider, ManagedConfig managedConfig) =>
         new()
         {
@@ -379,15 +378,15 @@ public partial class ClientConfig
 
 public class SmtpConfig
 {
-    public string? Host { get; set; } = "127.0.0.1";
-    public int? Port { get; set; } = 587;
+    public string Host { get; set; } = "127.0.0.1";
+    public int Port { get; set; } = 587;
     public bool BypassCertVerify { get; set; }
 }
 
 public class EmailConfig
 {
-    public string? UserName { get; set; } = string.Empty;
-    public string? Password { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
     public string? SenderAddress { get; set; } = string.Empty;
     public string? SenderName { get; set; } = string.Empty;
     public SmtpConfig? Smtp { get; set; } = new();
@@ -424,13 +423,39 @@ public class ContainerProvider
     public DockerConfig? DockerConfig { get; set; }
 }
 
+/// <summary>
+/// Docker image pull policy
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ImagePullPolicy>))]
+public enum ImagePullPolicy
+{
+    /// <summary>
+    /// Pull the image only when it is not present locally
+    /// </summary>
+    IfNotPresent = 0,
+
+    /// <summary>
+    /// Always pull the image before creating the container
+    /// </summary>
+    Always = 1,
+
+    /// <summary>
+    /// Never pull the image, fail if it is not present locally
+    /// </summary>
+    Never = 2
+}
+
 public class DockerConfig
 {
     public string Uri { get; set; } = string.Empty;
     public string? UserName { get; set; }
     public string? Password { get; set; }
-    public bool SwarmMode { get; set; } = false;
     public string? ChallengeNetwork { get; set; }
+
+    /// <summary>
+    /// Image pull policy for the Docker provider
+    /// </summary>
+    public ImagePullPolicy ImagePullPolicy { get; set; } = ImagePullPolicy.IfNotPresent;
 }
 
 public class KubernetesConfig
@@ -555,6 +580,12 @@ public class GrafanaLokiOptions
 
 public class ForwardedOptions : ForwardedHeadersOptions
 {
+    // For historical configuration compatibility as we accept string
+    public new List<string>? KnownIPNetworks { get; set; }
+    public new List<string>? KnownProxies { get; set; }
+
+    // Old properties for compatibility
+    public new List<string>? KnownNetworks { get; set; }
     public List<string>? TrustedNetworks { get; set; }
     public List<string>? TrustedProxies { get; set; }
 
@@ -566,22 +597,33 @@ public class ForwardedOptions : ForwardedHeadersOptions
         foreach (var property in properties)
         {
             // skip the properties that are not being set directly
-            if (property.Name is nameof(KnownNetworks) or nameof(KnownProxies))
+            // .NET 10 update: `KnownNetworks` is obsolete, needs to be skipped
+            if (property.Name is nameof(KnownIPNetworks) or nameof(KnownProxies) or "KnownNetworks")
                 continue;
 
             property.SetValue(options, property.GetValue(this));
         }
 
-        TrustedNetworks?.ForEach(network =>
+        // Handle KnownIPNetworks
+        Action<string> addNetwork = networkString =>
         {
             // split the network into address and prefix length
-            var parts = network.Split('/');
+            var parts = networkString.Split('/');
             if (parts.Length == 2 &&
                 IPAddress.TryParse(parts[0], out var prefix) &&
                 int.TryParse(parts[1], out var prefixLength))
-                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLength));
-        });
+                options.KnownIPNetworks.Add(new IPNetwork(prefix, prefixLength));
+        };
 
-        TrustedProxies?.ForEach(proxy => proxy.ResolveIP().ToList().ForEach(ip => options.KnownProxies.Add(ip)));
+        KnownIPNetworks?.ForEach(addNetwork);
+        KnownNetworks?.ForEach(addNetwork);
+        TrustedNetworks?.ForEach(addNetwork);
+
+        // Handle KnownProxies
+        Action<string> addProxies = proxy =>
+            Array.ForEach(proxy.ResolveIP(), ip => options.KnownProxies.Add(ip));
+
+        KnownProxies?.ForEach(addProxies);
+        TrustedProxies?.ForEach(addProxies);
     }
 }

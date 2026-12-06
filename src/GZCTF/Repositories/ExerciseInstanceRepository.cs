@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using GZCTF.Models.Internal;
 using GZCTF.Repositories.Interface;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Options;
 
 namespace GZCTF.Repositories;
 
+[ExcludeFromCodeCoverage(Justification = "Exercise feature not yet implemented")]
 public class ExerciseInstanceRepository(
     AppDbContext context,
     CacheHelper cacheHelper,
@@ -116,7 +118,7 @@ public class ExerciseInstanceRepository(
     public async Task<TaskResult<Container>> CreateContainer(ExerciseInstance instance, UserInfo user,
         CancellationToken token = default)
     {
-        if (string.IsNullOrEmpty(instance.Exercise.ContainerImage) || instance.Exercise.ContainerExposePort is null)
+        if (string.IsNullOrEmpty(instance.Exercise.ContainerImage) || instance.Exercise.ExposePort is null)
         {
             logger.SystemLog(
                 StaticLocalizer[nameof(Resources.Program.InstanceRepository_ContainerCreationFailed),
@@ -140,7 +142,7 @@ public class ExerciseInstanceRepository(
                 logger.Log(
                     StaticLocalizer[nameof(Resources.Program.InstanceRepository_ContainerAutoDestroy),
                         user.UserName!, first.Exercise.Title,
-                        first.Container!.ContainerId],
+                        first.Container!.LogId],
                     user, TaskStatus.Success);
                 await containerRepository.DestroyContainer(running.First().Container!, token);
             }
@@ -161,10 +163,9 @@ public class ExerciseInstanceRepository(
             CPUCount = instance.Exercise.CPUCount ?? 1,
             MemoryLimit = instance.Exercise.MemoryLimit ?? 64,
             StorageLimit = instance.Exercise.StorageLimit ?? 256,
+            NetworkMode = instance.Exercise.NetworkMode ?? NetworkMode.Open,
             EnableTrafficCapture = false,
-            ExposedPort = instance.Exercise.ContainerExposePort ??
-                          throw new ArgumentException(
-                              localizer[nameof(Resources.Program.InstanceRepository_InvalidPort)])
+            ExposedPort = instance.Exercise.ExposePort.Value
         }, token);
 
         if (container is null)
@@ -182,7 +183,7 @@ public class ExerciseInstanceRepository(
         logger.Log(
             StaticLocalizer[nameof(Resources.Program.InstanceRepository_ContainerCreated), user.UserName!,
                 instance.Exercise.Title,
-                container.ContainerId], user,
+                container.LogId], user,
             TaskStatus.Success);
 
         await SaveAsync(token);
@@ -217,7 +218,7 @@ public class ExerciseInstanceRepository(
         return AnswerResult.WrongAnswer;
     }
 
-    Task<bool> IsExerciseAvailable(CancellationToken token = default) =>
+    private Task<bool> IsExerciseAvailable(CancellationToken token = default) =>
         cacheHelper.GetOrCreateAsync(logger, CacheKey.ExerciseAvailable, entry =>
         {
             entry.SlidingExpiration = TimeSpan.FromHours(24);
@@ -226,12 +227,11 @@ public class ExerciseInstanceRepository(
 
     internal async Task MarkSolved(ExerciseInstance instance, CancellationToken token = default)
     {
-        if (instance.IsSolved)
+        if (instance.SolveTimeUtc > DateTimeOffset.FromUnixTimeSeconds(0))
             return;
 
         await using var transaction = await Context.Database.BeginTransactionAsync(token);
 
-        instance.IsSolved = true;
         instance.SolveTimeUtc = DateTimeOffset.UtcNow;
         await SaveAsync(token);
 
@@ -260,7 +260,8 @@ public class ExerciseInstanceRepository(
                 Context.ExerciseDependencies.All(dep =>
                     dep.TargetId == chal.Id &&
                     Context.ExerciseInstances.Any(e =>
-                        e.IsSolved && e.ExerciseId == dep.SourceId
+                        e.SolveTimeUtc > DateTimeOffset.FromUnixTimeSeconds(0) &&
+                        e.ExerciseId == dep.SourceId
                     ))).Select(e => e.Id).AsAsyncEnumerable()
             .WithCancellation(token);
 }

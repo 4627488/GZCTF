@@ -13,6 +13,8 @@ import {
 import { useLocalStorage } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
+  mdiAccountGroupOutline,
+  mdiAccountOutline,
   mdiArrowLeftBold,
   mdiArrowRightBold,
   mdiCheck,
@@ -26,6 +28,7 @@ import {
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import * as signalR from '@microsoft/signalr'
+import cx from 'clsx'
 import dayjs from 'dayjs'
 import { TFunction } from 'i18next'
 import { FC, useEffect, useMemo, useRef, useState } from 'react'
@@ -107,6 +110,22 @@ const formatEvent = (t: TFunction, event: GameEvent) => {
   }
 }
 
+interface IconBadgeProps {
+  path: string
+  content?: string
+}
+
+const IconBadge: FC<IconBadgeProps> = ({ path, content }) => {
+  return (
+    <Group gap={3} wrap="nowrap">
+      <Icon path={path} size={0.75} color="var(--mantine-color-dimmed)" />
+      <Text size="sm" fw={500} c="dimmed">
+        {content}
+      </Text>
+    </Group>
+  )
+}
+
 const Events: FC = () => {
   const { id } = useParams()
   const numId = parseInt(id ?? '-1')
@@ -121,8 +140,9 @@ const Events: FC = () => {
 
   const [activePage, setPage] = useState(1)
 
-  const [, update] = useState(new Date())
-  const newEvents = useRef<GameEvent[]>([])
+  // realtime events buffered on top of the fetched page, kept in state so it is
+  // not read from a mutable ref during render
+  const [newEvents, setNewEvents] = useState<GameEvent[]>([])
   const [events, setEvents] = useState<GameEvent[]>()
 
   const { game } = useGame(numId)
@@ -138,6 +158,9 @@ const Events: FC = () => {
 
   useEffect(() => {
     const fetchEvents = async () => {
+      // the freshly fetched first page already contains the buffered events
+      if (activePage === 1) setNewEvents((prev) => (prev.length ? [] : prev))
+
       try {
         const res = await api.game.gameEvents(numId, {
           hideContainer: hideContainerEvents,
@@ -156,10 +179,6 @@ const Events: FC = () => {
     }
 
     fetchEvents()
-
-    if (activePage === 1) {
-      newEvents.current = []
-    }
   }, [activePage, hideContainerEvents, numId, t])
 
   useEffect(() => {
@@ -175,8 +194,7 @@ const Events: FC = () => {
 
       connection.on('ReceivedGameEvent', (message: GameEvent) => {
         console.log(message)
-        newEvents.current = [message, ...newEvents.current]
-        update(new Date(message.time!))
+        setNewEvents((prev) => [message, ...prev])
       })
 
       const startConnection = async () => {
@@ -202,7 +220,7 @@ const Events: FC = () => {
     }
   }, [game, numId, t])
 
-  const filteredEvents = newEvents.current.filter(
+  const filteredEvents = newEvents.filter(
     (e) => !hideContainerEvents || (e.type !== EventType.ContainerStart && e.type !== EventType.ContainerDestroy)
   )
 
@@ -238,10 +256,9 @@ const Events: FC = () => {
           {[...(activePage === 1 ? filteredEvents : []), ...(events ?? [])]?.map((event, i) => (
             <Card
               shadow="sm"
-              radius="sm"
               p="xs"
               key={`${event.time}@${i}`}
-              className={i === 0 && activePage === 1 && filteredEvents.length > 0 ? tableClasses.fade : undefined}
+              className={cx({ [tableClasses.fade]: i === 0 && activePage === 1 && filteredEvents.length > 0 })}
             >
               <Group wrap="nowrap" align="flex-start" justify="right" gap="sm" w="100%">
                 <Icon {...iconMap.get(event.type)!} />
@@ -254,9 +271,10 @@ const Events: FC = () => {
                     classNames={inputClasses}
                   />
                   <Group wrap="nowrap" justify="space-between">
-                    <Text size="sm" fw={500} c="dimmed">
-                      {event.team}, {event.user}
-                    </Text>
+                    <Group gap="sm" wrap="nowrap">
+                      <IconBadge path={mdiAccountOutline} content={event.user} />
+                      <IconBadge path={mdiAccountGroupOutline} content={event.team} />
+                    </Group>
                     <Text size="xs" fw={500} c="dimmed">
                       {dayjs(event.time).locale(locale).format('SL LTS')}
                     </Text>

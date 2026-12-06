@@ -1,4 +1,5 @@
-﻿using System.Threading.Channels;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.Threading.Channels;
 using GZCTF.Services.Cache.Handlers;
 using MemoryPack;
 using Microsoft.Extensions.Caching.Distributed;
@@ -39,7 +40,7 @@ public class CacheHelper(
             return value;
 
         var bytes = await distributedCache.GetAsync(key, token);
-        if (TryDeserialize(bytes, ref value) && value is not null)
+        if (TryDeserialize(bytes, ref value))
             memoryCache.Set(key, value, CommonMemoryCacheOptions);
 
         return value;
@@ -75,14 +76,14 @@ public class CacheHelper(
     public async Task FlushGameListCache(CancellationToken token) =>
         await channelWriter.WriteAsync(GameListCacheHandler.MakeCacheRequest(), token);
 
-    static readonly MemoryCacheEntryOptions CommonMemoryCacheOptions = new()
+    private static readonly MemoryCacheEntryOptions CommonMemoryCacheOptions = new()
     {
         // The pulling frequency of the scoreboard is 10s from the client side,
         // so we use memory cache to reduce the pressure on distributed cache.
         AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(5),
     };
 
-    async Task<TResult> GetOrCreateFromDistributedCacheAsync<TResult, TLogger>(
+    private async Task<TResult> GetOrCreateFromDistributedCacheAsync<TResult, TLogger>(
         ILogger<TLogger> logger,
         string key,
         Func<DistributedCacheEntryOptions, Task<TResult>> func,
@@ -94,13 +95,13 @@ public class CacheHelper(
 
         // most of the time, the cache is already been set
         if (TryDeserialize(value, ref result))
-            return result!;
+            return result;
 
         // wait if the cache is updating
         value = await WaitLockAsync(key, token);
 
         if (TryDeserialize(value, ref result))
-            return result!;
+            return result;
 
         var lockKey = CacheKey.UpdateLock(key);
         await SetLockAsync(lockKey, token);
@@ -131,14 +132,16 @@ public class CacheHelper(
         return result;
     }
 
-    static bool TryDeserialize<TResult>(byte[]? value, ref TResult? result)
+    private static bool TryDeserialize<TResult>(byte[]? value, [NotNullWhen(true)] ref TResult? result)
     {
         if (value is null)
             return false;
 
         try
         {
-            result = MemoryPackSerializer.Deserialize<TResult>(value);
+            if (MemoryPackSerializer.Deserialize<TResult>(value) is { } deserialized)
+                result = deserialized;
+
             return result is not null;
         }
         catch
@@ -147,7 +150,7 @@ public class CacheHelper(
         }
     }
 
-    async Task<byte[]?> WaitLockAsync(string key, CancellationToken token = default)
+    private async Task<byte[]?> WaitLockAsync(string key, CancellationToken token = default)
     {
         var lockKey = CacheKey.UpdateLock(key);
         var lockValue = await distributedCache.GetAsync(lockKey, token);
@@ -165,11 +168,11 @@ public class CacheHelper(
         return await distributedCache.GetAsync(key, token);
     }
 
-    Task SetLockAsync(string lockKey, CancellationToken token = default)
+    private Task SetLockAsync(string lockKey, CancellationToken token = default)
         => distributedCache.SetAsync(lockKey, [],
             new DistributedCacheEntryOptions { SlidingExpiration = TimeSpan.FromMinutes(1) }, token);
 
-    Task ReleaseLockAsync(string lockKey, CancellationToken token = default) =>
+    private Task ReleaseLockAsync(string lockKey, CancellationToken token = default) =>
         distributedCache.RemoveAsync(lockKey, token);
 }
 
@@ -247,6 +250,11 @@ public static class CacheKey
     /// Scoreboard cache
     /// </summary>
     public static string ScoreBoard(string id) => $"_ScoreBoard_{id}";
+
+    /// <summary>
+    /// Game cache
+    /// </summary>
+    public static string GameCache(int id) => $"_GameCache_{id}";
 
     /// <summary>
     /// Game notice cache

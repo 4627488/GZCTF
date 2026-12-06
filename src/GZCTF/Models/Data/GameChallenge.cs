@@ -44,14 +44,22 @@ public class GameChallenge : Challenge
     /// Current score of the challenge
     /// </summary>
     [NotMapped]
-    public int CurrentScore
+    public int CurrentScore => CalculateChallengeScore(
+        OriginalScore,
+        MinScoreRate,
+        Difficulty,
+        FirstSolves?.Count ?? 0);
+
+
+    internal static int CalculateChallengeScore(int originalScore, double minScoreRate, double difficulty,
+        int acceptedCount)
     {
-        get => AcceptedCount <= 1
-            ? OriginalScore
-            : (int)Math.Floor(
-                OriginalScore * (MinScoreRate +
-                                 (1.0 - MinScoreRate) * Math.Exp((1 - AcceptedCount) / Difficulty)
-                ));
+        if (acceptedCount <= 1)
+            return originalScore;
+
+        return (int)Math.Floor(
+            originalScore *
+            (minScoreRate + (1.0 - minScoreRate) * Math.Exp((1 - acceptedCount) / difficulty)));
     }
 
     internal void Update(ChallengeUpdateModel model)
@@ -60,12 +68,12 @@ public class GameChallenge : Challenge
         Content = model.Content ?? Content;
         Category = model.Category ?? Category;
         Hints = model.Hints ?? Hints;
-        IsEnabled = model.IsEnabled ?? IsEnabled;
         CPUCount = model.CPUCount ?? CPUCount;
         MemoryLimit = model.MemoryLimit ?? MemoryLimit;
         StorageLimit = model.StorageLimit ?? StorageLimit;
         ContainerImage = model.ContainerImage?.Trim() ?? ContainerImage;
-        ContainerExposePort = model.ContainerExposePort ?? ContainerExposePort;
+        ExposePort = model.ExposePort ?? ExposePort;
+        NetworkMode = model.NetworkMode ?? NetworkMode;
         OriginalScore = model.OriginalScore ?? OriginalScore;
         MinScoreRate = model.MinScoreRate ?? MinScoreRate;
         Difficulty = model.Difficulty ?? Difficulty;
@@ -73,9 +81,16 @@ public class GameChallenge : Challenge
         DisableBloodBonus = model.DisableBloodBonus ?? DisableBloodBonus;
         SubmissionLimit = model.SubmissionLimit ?? SubmissionLimit;
 
+        // isEnabled should be updated alone
+        IsEnabled = model.IsEnabled ?? IsEnabled;
+
+        // only set DeadlineUtc to null when pass DateTimeOffset.MinValue (but not null)
+        if (model.DeadlineUtc is { } time)
+            DeadlineUtc = time.ToUnixTimeSeconds() == 0 ? null : time;
+
         // only set FlagTemplate to null when pass an empty string (but not null)
-        FlagTemplate = model.FlagTemplate is null ? FlagTemplate :
-            string.IsNullOrWhiteSpace(model.FlagTemplate) ? null : model.FlagTemplate;
+        if (model.FlagTemplate is { } template)
+            FlagTemplate = string.IsNullOrWhiteSpace(template) ? null : template;
 
         // Container only
         EnableTrafficCapture = Type.IsContainer() && (model.EnableTrafficCapture ?? EnableTrafficCapture);
@@ -102,6 +117,16 @@ public class GameChallenge : Challenge
     /// Teams that activated the challenge
     /// </summary>
     public HashSet<Participation> Teams { get; set; } = [];
+
+    /// <summary>
+    /// Configurations for divisions
+    /// </summary>
+    public HashSet<DivisionChallengeConfig> DivisionConfigs { get; set; } = [];
+
+    /// <summary>
+    /// First solves recorded for this challenge.
+    /// </summary>
+    public List<FirstSolve>? FirstSolves { get; set; } = [];
 
     /// <summary>
     /// Game ID

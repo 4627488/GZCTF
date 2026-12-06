@@ -5,10 +5,10 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using FluentStorage.Blobs;
 using GZCTF.Models.Internal;
 using GZCTF.Repositories.Interface;
 using GZCTF.Services.Cache;
+using GZCTF.Services.Traffic;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Localization;
@@ -24,15 +24,15 @@ namespace GZCTF.Controllers;
 public class ProxyController(
     ILogger<ProxyController> logger,
     IDistributedCache cache,
-    IBlobStorage storage,
     IOptions<ContainerProvider> provider,
     IContainerRepository containerRepository,
+    TrafficRecorderRegistry trafficRegistry,
     IStringLocalizer<Program> localizer) : ControllerBase
 {
-    const int BufferSize = 4096;
-    const uint ConnectionLimit = 32;
+    private const int BufferSize = 4096;
+    private const uint ConnectionLimit = 32;
 
-    static readonly JsonSerializerOptions JsonOptions =
+    private static readonly JsonSerializerOptions JsonOptions =
         new()
         {
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
@@ -40,14 +40,16 @@ public class ProxyController(
             TypeInfoResolver = new AppJsonSerializerContext()
         };
 
-    static readonly DistributedCacheEntryOptions StoreOption =
+    private static readonly DistributedCacheEntryOptions StoreOption =
         new() { SlidingExpiration = TimeSpan.FromHours(10) };
 
-    static readonly DistributedCacheEntryOptions ValidOption =
+    private static readonly DistributedCacheEntryOptions ValidOption =
         new() { SlidingExpiration = TimeSpan.FromMinutes(10) };
 
-    readonly bool _enablePlatformProxy = provider.Value.PortMappingType == ContainerPortMappingType.PlatformProxy;
-    readonly bool _enableTrafficCapture = provider.Value.EnableTrafficCapture;
+    private readonly bool _enablePlatformProxy =
+        provider.Value.PortMappingType == ContainerPortMappingType.PlatformProxy;
+
+    private readonly bool _enableTrafficCapture = provider.Value.EnableTrafficCapture;
 
     /// <summary>
     /// Proxy TCP over websocket
@@ -89,27 +91,30 @@ public class ProxyController(
         if (ipAddress is null)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Container_AddressResolveFailed)]));
 
-        var clientIp = HttpContext.Connection.RemoteIpAddress;
-        var clientPort = HttpContext.Connection.RemotePort;
-
-        if (clientIp is null)
-            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Container_InvalidClientAddress)]));
+        var clientIp = HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback;
 
         var enable = _enableTrafficCapture && container.EnableTrafficCapture;
 
-        var metadata = enable ? container.GenerateMetadata(JsonOptions) : null;
+        TrafficWriter? writer = null;
+        if (enable)
+        {
+            var descriptor = new TrafficRecorderDescriptor(
+                ContainerId: id,
+                ChallengeId: container.GameInstance!.ChallengeId,
+                ParticipationId: container.GameInstance!.ParticipationId,
+                Metadata: container.GenerateMetadata(JsonOptions),
+                ConnectionId: HttpContext.Connection.Id,
+                RemoteIpAddress: HttpContext.Connection.RemoteIpAddress);
+            writer = trafficRegistry.AcquireWriter(descriptor);
+        }
+
+        var realRemotePort = HttpContext.Connection.RemotePort;
+        var clientPort = writer?.Sequence ?? realRemotePort;
 
         IPEndPoint client = new(clientIp, clientPort);
         IPEndPoint target = new(ipAddress, container.Port);
 
-        return await DoContainerProxy(id, client, target, metadata,
-            new()
-            {
-                Source = client,
-                Dest = target,
-                EnableCapture = enable,
-                BlobPath = container.TrafficPath(HttpContext.Connection.Id)
-            }, token);
+        return await DoContainerProxy(id, client, target, writer, realRemotePort, token);
     }
 
     /// <summary>
@@ -147,24 +152,21 @@ public class ProxyController(
         if (ipAddress is null)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Container_AddressResolveFailed)]));
 
-        var clientIp = HttpContext.Connection.RemoteIpAddress;
+        var clientIp = HttpContext.Connection.RemoteIpAddress ?? IPAddress.Loopback;
         var clientPort = HttpContext.Connection.RemotePort;
-
-        if (clientIp is null)
-            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Container_InvalidClientAddress)]));
 
         IPEndPoint client = new(clientIp, clientPort);
         IPEndPoint target = new(ipAddress, container.Port);
 
-        return await DoContainerProxy(id, client, target, null, new(), token);
+        return await DoContainerProxy(id, client, target, null, client.Port, token);
     }
 
-    async Task<IActionResult> DoContainerProxy(Guid id, IPEndPoint client, IPEndPoint target,
-        byte[]? metadata, RecordableNetworkStreamOptions options, CancellationToken token = default)
+    private async Task<IActionResult> DoContainerProxy(Guid id, IPEndPoint client, IPEndPoint target,
+        TrafficWriter? writer, int realClientPort, CancellationToken token = default)
     {
         using var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
 
-        RecordableNetworkStream? stream = null;
+        CaptureNetworkStream? stream = null;
 
         try
         {
@@ -175,7 +177,7 @@ public class ProxyController(
                 if (!socket.Connected)
                     throw new SocketException((int)SocketError.NotConnected);
 
-                stream = new RecordableNetworkStream(socket, metadata, storage, options);
+                stream = new CaptureNetworkStream(socket, writer, client, target);
             }
             catch (SocketException e)
             {
@@ -184,18 +186,18 @@ public class ProxyController(
                         e.SocketErrorCode,
                         $"{target.Address}:{target.Port}"],
                     TaskStatus.Failed, LogLevel.Debug);
-                return new JsonResult(new RequestResponse(
+
+                return RequestResponse.Result(
                     localizer[nameof(Resources.Program.Proxy_ContainerConnectionFailed), e.SocketErrorCode],
-                    StatusCodes.Status418ImATeapot))
-                { StatusCode = StatusCodes.Status418ImATeapot };
+                    StatusCodes.Status418ImATeapot);
             }
 
-            using WebSocket ws = await HttpContext.WebSockets.AcceptWebSocketAsync();
+            using var ws = await HttpContext.WebSockets.AcceptWebSocketAsync();
 
             try
             {
                 var (tx, rx) = await RunProxy(stream, ws, token);
-                LogProxyResult(id, client, target, tx, rx);
+                LogProxyResult(id, new IPEndPoint(client.Address, realClientPort), target, tx, rx);
             }
             catch (Exception e)
             {
@@ -206,6 +208,8 @@ public class ProxyController(
         {
             if (stream is not null)
                 await stream.DisposeAsync();
+            else
+                writer?.Dispose();
 
             await DecreaseConnectionCount(CacheKey.ConnectionCount(id));
         }
@@ -213,11 +217,11 @@ public class ProxyController(
         return new EmptyResult();
     }
 
-    void LogProxyResult(Guid id, IPEndPoint client, IPEndPoint target, ulong tx, ulong rx)
+    private void LogProxyResult(Guid id, IPEndPoint client, IPEndPoint target, ulong tx, ulong rx)
     {
-        var shortId = id.ToString("N")[..8];
-        IPAddress clientAddress = client.Address.IsIPv4MappedToIPv6 ? client.Address.MapToIPv4() : client.Address;
-        IPAddress targetAddress = target.Address.IsIPv4MappedToIPv6 ? target.Address.MapToIPv4() : target.Address;
+        var shortId = id.ToString("N")[..12];
+        var clientAddress = client.Address.IsIPv4MappedToIPv6 ? client.Address.MapToIPv4() : client.Address;
+        var targetAddress = target.Address.IsIPv4MappedToIPv6 ? target.Address.MapToIPv4() : target.Address;
 
         logger.SystemLog($"[{shortId}] {clientAddress} -> {targetAddress}:{target.Port}, tx {tx}, rx {rx}",
             TaskStatus.Success, LogLevel.Debug);
@@ -230,14 +234,14 @@ public class ProxyController(
     /// <param name="ws"></param>
     /// <param name="token"></param>
     /// <returns></returns>
-    static async Task<(ulong, ulong)> RunProxy(RecordableNetworkStream stream, WebSocket ws,
+    private static async Task<(ulong, ulong)> RunProxy(CaptureNetworkStream stream, WebSocket ws,
         CancellationToken token = default)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
 
         cts.CancelAfter(TimeSpan.FromMinutes(30));
 
-        CancellationToken ct = cts.Token;
+        var ct = cts.Token;
         ulong tx = 0, rx = 0;
 
         var sender = Task.Run(async () =>
@@ -247,14 +251,14 @@ public class ProxyController(
             {
                 while (true)
                 {
-                    WebSocketReceiveResult status = await ws.ReceiveAsync(buffer, ct);
+                    var status = await ws.ReceiveAsync(buffer, ct);
                     if (status.CloseStatus.HasValue)
                         break;
                     if (status.Count <= 0)
                         continue;
 
                     tx += (ulong)status.Count;
-                    Memory<byte> memory = buffer.AsMemory(0, status.Count);
+                    var memory = buffer.AsMemory(0, status.Count);
                     await stream.WriteAsync(memory, ct);
                 }
             }
@@ -283,7 +287,7 @@ public class ProxyController(
                     }
 
                     rx += (ulong)count;
-                    Memory<byte> memory = buffer.AsMemory(0, count);
+                    var memory = buffer.AsMemory(0, count);
                     await ws.SendAsync(memory, WebSocketMessageType.Binary, true, ct);
                 }
             }
@@ -310,7 +314,7 @@ public class ProxyController(
     /// <param name="id">Container ID</param>
     /// <param name="token"></param>
     /// <returns></returns>
-    async Task<bool> ValidateContainer(Guid id, CancellationToken token = default)
+    private async Task<bool> ValidateContainer(Guid id, CancellationToken token = default)
     {
         var key = CacheKey.ConnectionCount(id);
         var bytes = await cache.GetAsync(key, token);
@@ -331,7 +335,7 @@ public class ProxyController(
     /// </summary>
     /// <param name="key">Cache key</param>
     /// <returns></returns>
-    async Task<bool> IncreaseConnectionCount(string key)
+    private async Task<bool> IncreaseConnectionCount(string key)
     {
         var bytes = await cache.GetAsync(key);
 
@@ -353,7 +357,7 @@ public class ProxyController(
     /// </summary>
     /// <param name="key">Cache key</param>
     /// <returns></returns>
-    async Task DecreaseConnectionCount(string key)
+    private async Task DecreaseConnectionCount(string key)
     {
         var bytes = await cache.GetAsync(key);
 

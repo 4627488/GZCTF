@@ -18,6 +18,11 @@ public class ContainerConfig
     public int ChallengeId { get; set; }
 
     /// <summary>
+    /// Game ID, null for exercise containers
+    /// </summary>
+    public int? GameId { get; set; }
+
+    /// <summary>
     /// User ID
     /// </summary>
     public Guid UserId { get; set; }
@@ -51,4 +56,9 @@ public class ContainerConfig
     /// Storage write limit
     /// </summary>
     public int StorageLimit { get; set; } = 256;
+
+    /// <summary>
+    /// Container network mode
+    /// </summary>
+    public NetworkMode NetworkMode { get; set; } = NetworkMode.Open;
 }

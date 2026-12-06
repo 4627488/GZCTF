@@ -22,6 +22,7 @@
         "delete": "Löschen",
         "save": "Vorlage speichern"
       },
+      "flush_scoreboard": "Scoreboard aktualisieren",
       "hint": {
         "add": "Hinweis hinzufügen"
       },
@@ -32,8 +33,11 @@
       "test_container": {
         "create": "Erstellen",
         "destroy": "Zerstören"
-      },
-      "update_accept_count": "AC-Zähler aktualisieren"
+      }
+    },
+    "divisions": {
+      "edit": "Abteilung bearbeiten",
+      "new": "Neue Abteilung"
     },
     "games": {
       "challenges": {
@@ -43,6 +47,8 @@
       },
       "copy_public_key": "Öffentlichen Schlüssel kopieren",
       "delete": "Löschen",
+      "export": "Spiel exportieren",
+      "import": "Spiel importieren",
       "new": "Neues Spiel"
     },
     "notices": {
@@ -106,6 +112,10 @@
           "description": "Multiplikation von 0,1 CPU-Kern",
           "label": "CPU-Limit (0,1 CPUs)"
         },
+        "deadline": {
+          "label": "Abgabefrist",
+          "placeholder": "Keine Frist"
+        },
         "delete": "Sind Sie sicher, dass Sie die Herausforderung {{name}} löschen möchten?",
         "description": "Beschreibung",
         "difficulty": "Schwierigkeitsgrad",
@@ -116,7 +126,7 @@
         },
         "enable": "Sind Sie sicher, dass Sie die Herausforderung {{name}} aktivieren möchten?",
         "flag": {
-          "create": "Erstellen Sie Flags. Mehrere Flags sollten durch Zeilen getrennt werden, ein Flag pro Zeile.<br /> Jede Herausforderung kann mehrere Flags haben. Alle konfigurierten Flags können akzeptiert werden.",
+          "create": "Erstellen Sie Flags. Mehrere Flags sollten durch Zeilen getrennt werden, ein Flag pro Zeile.<br/> Jede Herausforderung kann mehrere Flags haben. Alle konfigurierten Flags können akzeptiert werden.",
           "delete": "Sind Sie sicher, dass Sie dieses Flag löschen möchten?",
           "empty": {
             "description": "Bitte Flag über die obere rechte Ecke hinzufügen",
@@ -145,6 +155,15 @@
           "description": "Min. Punktzahl: {{min_score}} Punkte",
           "label": "Minimales Punktzahlverhältnis"
         },
+        "network_mode": {
+          "description": "Öffentlicher Netzwerkzugriff",
+          "label": "Netzwerkmodus",
+          "modes": {
+            "custom": "Benutzerdef.",
+            "isolated": "Isoliert",
+            "open": "Offen"
+          }
+        },
         "score": "Punkte",
         "service_port": {
           "description": "Port der Containerdienste",
@@ -170,9 +189,74 @@
           "label": "Typ"
         }
       },
+      "divisions": {
+        "default_permission_label": "Standardberechtigungen",
+        "delete_confirm": "Division {{name}} löschen?",
+        "empty": {
+          "description": "Klicken Sie auf Neue Division, um die erste Division zu erstellen",
+          "title": "Noch keine Divisionen"
+        },
+        "form": {
+          "challenge_overrides": {
+            "description": "Wählen Sie Herausforderungen aus, um Berechtigungen anzupassen",
+            "label": "Challenge-Überschreibungen",
+            "placeholder": "Challenges mit Überschreibungen suchen"
+          },
+          "default_permissions": {
+            "description": "Die Standardberechtigungen für Teams in dieser Division",
+            "label": "Standardberechtigungen"
+          },
+          "invite_code": {
+            "description": "Überschreibt den spieleigenen Einladungscode",
+            "label": "Einladungscode"
+          },
+          "name": {
+            "description": "Der Name der Division.",
+            "label": "Name der Division"
+          }
+        },
+        "no_permission": "Keine Berechtigungen zugewiesen",
+        "override_label": "Challenge-Überschreibungen",
+        "permissions": {
+          "affect_dynamic_score": {
+            "description": "Dynamische Punkteberechnung beeinflussen",
+            "label": "Dynamische Punktzahl beeinflussen"
+          },
+          "all": "Alle Berechtigungen",
+          "get_blood": {
+            "description": "Erlaubt Bonuspunkte für Blood-Prämien",
+            "label": "Blood-Belohnungen"
+          },
+          "get_score": {
+            "description": "Erlaubt das Sammeln von Punkten für Herausforderungen",
+            "label": "Punkte erhalten"
+          },
+          "join_game": {
+            "description": "Erlaubt Nutzern dieser Division, dem Spiel beizutreten",
+            "label": "Spiel beitreten"
+          },
+          "rank_overall": {
+            "description": "Erlaubt die Anzeige in der Gesamtrangliste",
+            "label": "Gesamtrangliste"
+          },
+          "require_review": {
+            "description": "Teamregistrierung erfordert manuelle Genehmigung",
+            "label": "Überprüfung erforderlich"
+          },
+          "submit_flags": {
+            "description": "Erlaubt das Einreichen von Flags",
+            "label": "Flags einreichen"
+          },
+          "view_challenge": {
+            "description": "Erlaubt das Anzeigen von Challenge-Beschreibungen",
+            "label": "Challenges ansehen"
+          }
+        },
+        "unknown_challenge": "Herausforderung #{{id}}"
+      },
       "info": {
         "accept_without_review": {
-          "description": "Direkt nach der Teamregistrierung akzeptieren",
+          "description": "Wird von Divisionen überschrieben",
           "label": "Akzeptieren ohne Prüfung"
         },
         "container_limit": {
@@ -188,8 +272,9 @@
         "end_date": "Enddatum",
         "end_time": "Endzeit",
         "invite_code": {
-          "description": "Leer lassen für keinen Einladungscode",
-          "label": "Einladungscode"
+          "description": "Können von Abteilungen überschrieben werden",
+          "label": "Einladungscode",
+          "placeholder": "Leer lassen zum Deaktivieren"
         },
         "member_limit": {
           "description": "0 bedeutet unbegrenzte Teammitglieder",
@@ -235,6 +320,7 @@
         },
         "participation": {
           "joined": "Beigetreten",
+          "no_division": "Keine Division",
           "not_joined": "Nicht registriert",
           "stats": "{{count}}/{{total}} beigetreten",
           "update": "Status dieses Teams auf „{{status}}“ setzen?"
@@ -403,8 +489,21 @@
         "updated": "Challenge aktualisiert"
       },
       "created": "Spiel erstellt",
+      "divisions": {
+        "created": "Division erstellt",
+        "deleted": "Division gelöscht",
+        "invite_copied": "Einladungscode in die Zwischenablage kopiert",
+        "updated": "Division aktualisiert"
+      },
+      "export": {
+        "exported": "Spiel erfolgreich exportiert",
+        "exporting": "Spiel wird exportiert..."
+      },
+      "import": {
+        "imported": "Spiel erfolgreich importiert",
+        "importing": "Spiel wird importiert..."
+      },
       "info": {
-        "accept_count_updated": "AC-Zähler aktualisiert",
         "deleted": "Spiel gelöscht",
         "info_updated": "Spiel aktualisiert",
         "poster": {
@@ -412,7 +511,8 @@
           "uploaded": "Poster erfolgreich hochgeladen",
           "uploading": "Poster wird hochgeladen..."
         },
-        "public_key_copied": "Öffentlicher Schlüssel in die Zwischenablage kopiert"
+        "public_key_copied": "Öffentlicher Schlüssel in die Zwischenablage kopiert",
+        "scoreboard_flushed": "Scoreboard-Cache geleert"
       },
       "instances": {
         "created": "Instanz erstellt",
@@ -460,7 +560,7 @@
           }
         }
       },
-      "divisions": "Eingeben, um eine Abteilung hinzuzufügen.",
+      "divisions": "Divisionsnamen eingeben",
       "participation": {
         "bio": "(kein Lebenslauf)",
         "team": "(kein Name)"
@@ -496,6 +596,7 @@
   "tab": {
     "games": {
       "challenges": "Herausf.",
+      "divisions": "Divisionen",
       "index": "Spiele",
       "info": "Informationen",
       "notices": "Mitteilungen",

@@ -4,15 +4,15 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net.Mime;
 using System.Security.Claims;
 using System.Threading.Channels;
-using FluentStorage;
-using FluentStorage.Blobs;
 using GZCTF.Middlewares;
 using GZCTF.Models;
 using GZCTF.Models.Internal;
 using GZCTF.Models.Request.Admin;
 using GZCTF.Models.Request.Game;
 using GZCTF.Repositories.Interface;
+using GZCTF.Services.Cache;
 using GZCTF.Services.Config;
+using GZCTF.Storage.Interface;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -35,11 +35,13 @@ public class GameController(
     ILogger<GameController> logger,
     UserManager<UserInfo> userManager,
     ChannelWriter<Submission> channelWriter,
+    CacheHelper cacheHelper,
     IBlobStorage storage,
     IConfigService configService,
     IBlobRepository blobService,
     IGameRepository gameRepository,
     ITeamRepository teamRepository,
+    IDivisionRepository divisionRepository,
     IGameEventRepository eventRepository,
     IGameNoticeRepository noticeRepository,
     ICheatInfoRepository cheatInfoRepository,
@@ -67,7 +69,7 @@ public class GameController(
         [FromQuery][Range(0, 50)] int limit,
         CancellationToken token)
     {
-        (BasicGameInfoModel[] games, DateTimeOffset lastModified) = await gameRepository.GetRecentGames(token);
+        (var games, var lastModified) = await gameRepository.GetRecentGames(token);
         var eTag = $"\"{lastModified.ToUnixTimeSeconds():X}-{limit}\"";
         if (ContextHelper.IsNotModified(Request, Response, eTag, lastModified))
             return StatusCode(StatusCodes.Status304NotModified);
@@ -109,16 +111,42 @@ public class GameController(
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Game(int id, CancellationToken token)
     {
-        var context = await GetContextInfo(id, token: token);
+        var gameInfo = await gameRepository.GetDetailedGameInfo(id, token);
 
-        if (context.Game is null)
+        if (gameInfo is null)
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
                 StatusCodes.Status404NotFound));
 
-        var count = await participationRepository.GetParticipationCount(context.Game, token);
+        var count = await participationRepository.GetParticipationCount(id, token);
 
-        return Ok(DetailedGameInfoModel.FromGame(context.Game, count)
-            .WithParticipation(context.Participation));
+        Participation? part = null;
+        if (await userManager.GetUserAsync(User) is { } user)
+            part = await participationRepository.GetParticipation(user.Id, id, token);
+
+        return Ok(gameInfo.WithParticipation(part, count));
+    }
+
+    /// <summary>
+    /// Get check info for joining a game
+    /// </summary>
+    /// <param name="id"></param>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    [RequireUser]
+    [HttpGet("{id:int}/Check")]
+    [ProducesResponseType(typeof(GameJoinCheckInfoModel), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetGameJoinCheckInfo(int id, CancellationToken token)
+    {
+        var game = await gameRepository.GetGameById(id, token);
+
+        if (game is null)
+            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
+                StatusCodes.Status404NotFound));
+
+        var user = await userManager.GetUserAsync(User);
+
+        return Ok(await gameRepository.GetCheckInfo(game, user!, token));
     }
 
     /// <summary>
@@ -140,6 +168,7 @@ public class GameController(
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> JoinGame(int id, [FromBody] GameJoinModel model, CancellationToken token)
     {
+        await using var transaction = await gameRepository.BeginTransactionAsync(token);
         var game = await gameRepository.GetGameById(id, token);
 
         if (game is null)
@@ -149,12 +178,6 @@ public class GameController(
         if (!game.PracticeMode && game.EndTimeUtc < DateTimeOffset.UtcNow)
             return BadRequest(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_Ended)], ErrorCodes.GameEnded));
-
-        if (!string.IsNullOrEmpty(game.InviteCode) && game.InviteCode != model.InviteCode)
-            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_InvalidInvitationCode)]));
-
-        if (!game.IsValidDivision(model.Division))
-            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_InvalidDivision)]));
 
         var user = await userManager.GetUserAsync(User);
         var team = await teamRepository.GetTeamById(model.TeamId, token);
@@ -166,48 +189,90 @@ public class GameController(
         if (team.Members.All(u => u.Id != user!.Id))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_NotMemberOfTeam)]));
 
-        // If already joined (not rejected)
+        // =============== Validate division and permissions ===============
+
+        var joinableDivisionIds = await divisionRepository.GetJoinableDivisionIds(id, token);
+
+        Division? div = null;
+        if (joinableDivisionIds is { Count: > 0 })
+        {
+            // We don't allow joining a game with joinable divisions without specifying a division
+            if (model.DivisionId is null)
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_DivisionRequired)]));
+
+            // Division must allow joining
+            if (!joinableDivisionIds.Contains(model.DivisionId.Value))
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_InvalidDivision)]));
+
+            div = await divisionRepository.GetDivision(id, model.DivisionId.Value, token);
+            if (div is null)
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_InvalidDivision)]));
+
+            // just redundant check, it takes little cost
+            if (!div.DefaultPermissions.HasFlag(GamePermission.JoinGame))
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_InvalidDivision)]));
+        }
+
+        // =============== Validate invitation code ===============
+
+        string? requiredInviteCode;
+        if (div is not null)
+            requiredInviteCode = string.IsNullOrEmpty(div.InviteCode) ? null : div.InviteCode;
+        else
+            requiredInviteCode = string.IsNullOrEmpty(game.InviteCode) ? null : game.InviteCode;
+
+        if (requiredInviteCode is not null && requiredInviteCode != model.InviteCode)
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_InvalidInvitationCode)]));
+
+        // =============== Check and handle participation state ===============
+
+        // Get existing participation for this team in this game
+        var part = await participationRepository.GetParticipation(team, game, token);
+
+        // Check if user is already in this game through a different team (exclude rejected participations)
         if (await participationRepository.CheckRepeatParticipation(user!, game, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_InOtherTeam)]));
 
-        // Remove all existing participations
+        // Always clean up rejected user participations in this game
         await participationRepository.RemoveUserParticipations(user!, game, token);
 
-        // Try to get participation object
-        var part = await participationRepository.GetParticipation(team, game, token);
-
-        // If the team is not in the game, create a new participation object
         if (part is null)
         {
-            // Create new participation object, do not update team-game-user triple tuple
-            part = new()
-            {
-                Game = game,
-                Team = team,
-                Division = model.Division,
-                Token = gameRepository.GetToken(game, team)
-            };
-
+            // Create new participation
+            part = new() { Game = game, Team = team, Division = div, Token = gameRepository.GetToken(game, team) };
             participationRepository.Add(part);
         }
+        else if (part.Status == ParticipationStatus.Rejected)
+        {
+            // Allow changing division when re-joining after rejection
+            part.Division = div;
+            part.Status = ParticipationStatus.Pending;
+        }
+        else if (part.DivisionId != model.DivisionId)
+        {
+            // If trying to change division, reject
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_InvalidDivision)]));
+        }
+
+        // =============== Verify team member count limit ===============
 
         if (game.TeamMemberCountLimit > 0 && part.Members.Count >= game.TeamMemberCountLimit)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_TeamMemberLimitExceeded)]));
 
-        // Add current user to the team
+        // =============== All checks passed, add user to the team ===============
+
         part.Members.Add(new(user!, game, team));
-
-        // Set division as the last request
-        part.Division = model.Division;
-
-        if (part.Status == ParticipationStatus.Rejected)
-            part.Status = ParticipationStatus.Pending;
 
         await participationRepository.SaveAsync(token);
 
-        if (game.AcceptWithoutReview)
-            await participationRepository.UpdateParticipation(part,
-                new ParticipationEditModel(ParticipationStatus.Accepted), token);
+        var shouldAcceptWithoutReview = div is null
+            ? game.AcceptWithoutReview
+            : !div.DefaultPermissions.HasFlag(GamePermission.RequireReview);
+        if (shouldAcceptWithoutReview)
+            await participationRepository.UpdateParticipationStatus(part, ParticipationStatus.Accepted, token);
+
+        await transaction.CommitAsync(token);
+        await cacheHelper.FlushScoreboardCache(part.GameId, token);
 
         logger.Log(StaticLocalizer[nameof(Resources.Program.Game_JoinSucceeded), team.Name, game.Title], user,
             TaskStatus.Success);
@@ -241,16 +306,16 @@ public class GameController(
 
         var user = await userManager.GetUserAsync(User);
 
-        var part = await participationRepository.GetParticipation(user!, game, token);
+        var part = await participationRepository.GetParticipation(user!.Id, game.Id, token);
 
-        if (part is null || part.Members.All(u => u.UserId != user!.Id))
+        if (part is null || part.Members.All(u => u.UserId != user.Id))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_CannotLeaveWithoutJoin)]));
 
         if (part.Status != ParticipationStatus.Pending && part.Status != ParticipationStatus.Rejected)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_CannotLeaveAfterApproval)]));
 
         // FIXME: After approval, new users can be added, but cannot exit?
-        part.Members.RemoveWhere(u => u.UserId == user!.Id);
+        part.Members.RemoveWhere(u => u.UserId == user.Id);
 
         if (part.Members.Count == 0)
             await participationRepository.RemoveParticipation(part, true, token);
@@ -330,7 +395,7 @@ public class GameController(
         if (DateTimeOffset.UtcNow < game.StartTimeUtc)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_NotStarted)]));
 
-        (GameNotice[] data, DateTimeOffset lastModified) = await noticeRepository.GetLatestNotices(game.Id, token);
+        (var data, var lastModified) = await noticeRepository.GetLatestNotices(game.Id, token);
         var eTag = $"\"{game.Id}-{lastModified.ToUnixTimeSeconds():X}-{skip}-{count}\"";
         if (ContextHelper.IsNotModified(Request, Response, eTag, lastModified))
             return StatusCode(StatusCodes.Status304NotModified);
@@ -689,6 +754,14 @@ public class GameController(
         eTag = GameETag(context.Game!.Id, lastModified);
         ContextHelper.SetCacheHeaders(Response, eTag, lastModified, true);
 
+        var challenges = scoreboard.Challenges;
+        if (context.Participation!.DivisionId is { } divId &&
+            scoreboard.Divisions.TryGetValue(divId, out var division))
+        {
+            // filter out challenges is can be viewed by division permission
+            challenges = FilterChallengesByPermission(scoreboard.Challenges, division);
+        }
+
         var boardItem = scoreboard.Items.TryGetValue(context.Participation!.TeamId, out var item)
             ? item
             : new()
@@ -703,8 +776,8 @@ public class GameController(
         {
             ScoreboardItem = boardItem,
             TeamToken = context.Participation!.Token,
-            Challenges = scoreboard.Challenges,
-            ChallengeCount = scoreboard.ChallengeCount,
+            Challenges = challenges,
+            ChallengeCount = challenges.Count,
             WriteupRequired = context.Game!.WriteupRequired,
             WriteupDeadline = context.Game!.WriteupDeadline
         });
@@ -728,12 +801,12 @@ public class GameController(
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Participations([FromRoute] int id, CancellationToken token = default)
     {
-        var context = await GetContextInfo(id, token: token);
+        var game = await gameRepository.GetGameById(id, token);
 
-        if (context.Game is null)
+        if (game is null)
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)]));
 
-        return Ok((await participationRepository.GetParticipations(context.Game!, token))
+        return Ok((await participationRepository.GetParticipations(game, token))
             .Select(ParticipationInfoModel.FromParticipation));
     }
 
@@ -769,7 +842,7 @@ public class GameController(
         try
         {
             var scoreboard = await gameRepository.GetScoreboardWithMembers(game, token);
-            var stream = excelHelper.GetScoreboardExcel(scoreboard, game);
+            var stream = excelHelper.GetScoreboardExcel(scoreboard);
             stream.Seek(0, SeekOrigin.Begin);
 
             return File(stream,
@@ -853,13 +926,25 @@ public class GameController(
         if (context.Result is not null)
             return context.Result;
 
+        var permission = await divisionRepository.GetPermission(context.Participation?.DivisionId, challengeId, token);
+
+        if (!permission.HasFlag(GamePermission.ViewChallenge))
+            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Challenge_NotFound)],
+                StatusCodes.Status404NotFound));
+
         var instance = await gameInstanceRepository.GetInstance(context.Participation!, challengeId, token);
 
         if (instance is null)
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_ChallengeNotFound)],
                 StatusCodes.Status404NotFound));
 
-        return Ok(ChallengeDetailModel.FromInstance(instance));
+        var scoreboard = await gameRepository.GetScoreboard(context.Game!, token);
+        var scoreboardChallenge =
+            scoreboard.ChallengeMap.TryGetValue(challengeId, out var challenge) ? challenge : null;
+
+        var attempts = await submissionRepository.CountSubmissions(context.Participation!.Id, challengeId, token);
+
+        return Ok(ChallengeDetailModel.FromInstance(instance, attempts, scoreboardChallenge));
     }
 
     /// <summary>
@@ -889,7 +974,6 @@ public class GameController(
         if (string.IsNullOrWhiteSpace(answer))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Model_FlagRequired)]));
 
-        answer = answer.Trim();
         if (answer.Length > Limits.MaxFlagLength)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Model_FlagTooLong)]));
 
@@ -899,7 +983,7 @@ public class GameController(
             return context.Result;
 
         const int maxRetries = 3;
-        for (int retry = 0; retry < maxRetries; retry++)
+        for (var retry = 0; retry < maxRetries; retry++)
         {
             await using var transaction = await gameInstanceRepository.BeginTransactionAsync(token);
 
@@ -910,9 +994,22 @@ public class GameController(
                 return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_ChallengeNotFound)],
                     StatusCodes.Status404NotFound));
 
-            instance.SubmissionCount++;
+            // Check if submission exceeds challenge deadline (only reject in non-practice mode)
+            var hasExceededDeadline = instance.Challenge.DeadlineUtc is { } deadline && submitTime > deadline;
+            if (hasExceededDeadline && !context.Game!.PracticeMode)
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Challenge_DeadlinePassed)]));
 
-            if (instance.Challenge.SubmissionLimit > 0 && instance.SubmissionCount > instance.Challenge.SubmissionLimit)
+            var permission =
+                await divisionRepository.GetPermission(context.Participation?.DivisionId, challengeId, token);
+
+            if (!permission.HasFlag(GamePermission.ViewChallenge | GamePermission.SubmitFlags))
+                return BadRequest(
+                    new RequestResponse(localizer[nameof(Resources.Program.Challenge_SubmissionNoPermission)]));
+
+            var currentAttempts =
+                await submissionRepository.CountSubmissions(context.Participation!.Id, challengeId, token);
+
+            if (instance.Challenge.SubmissionLimit > 0 && currentAttempts >= instance.Challenge.SubmissionLimit)
             {
                 return BadRequest(
                     new RequestResponse(localizer[nameof(Resources.Program.Challenge_SubmissionLimitExceeded)]));
@@ -1042,6 +1139,7 @@ public class GameController(
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> SubmitWriteup([FromRoute] int id, IFormFile file, CancellationToken token)
     {
+        var current = DateTimeOffset.UtcNow;
         switch (file.Length)
         {
             case 0:
@@ -1066,7 +1164,7 @@ public class GameController(
         var part = context.Participation!;
         var team = part.Team;
 
-        if (DateTimeOffset.UtcNow > game.WriteupDeadline)
+        if (current > game.WriteupDeadline)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_DeadlineExpired)]));
 
         var wp = context.Participation!.Writeup;
@@ -1075,7 +1173,7 @@ public class GameController(
             await blobService.DeleteBlob(wp, token);
 
         part.Writeup = await blobService.CreateOrUpdateBlob(file,
-            $"Writeup-{game.Id}-{team.Id}-{DateTimeOffset.Now:yyyyMMdd-HH.mm.ssZ}.pdf", token);
+            $"Writeup-{game.Id}-{team.Id}-{current:yyyyMMdd-HH.mm.ss}Z.pdf", token);
 
         await participationRepository.SaveAsync(token);
 
@@ -1113,6 +1211,12 @@ public class GameController(
         if (context.Result is not null)
             return context.Result;
 
+        var permission = await divisionRepository.GetPermission(context.Participation?.DivisionId, challengeId, token);
+
+        if (!permission.HasFlag(GamePermission.ViewChallenge))
+            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Challenge_NotFound)],
+                StatusCodes.Status404NotFound));
+
         var instance = await gameInstanceRepository.GetInstance(context.Participation!, challengeId, token);
 
         if (instance is null || !instance.Challenge.IsEnabled)
@@ -1124,9 +1228,8 @@ public class GameController(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerCreationNotAllowed)]));
 
         if (instance.IsContainerOperationTooFrequent)
-            return new JsonResult(new RequestResponse(localizer[nameof(Resources.Program.Game_OperationTooFrequent)],
-                StatusCodes.Status429TooManyRequests))
-            { StatusCode = StatusCodes.Status429TooManyRequests };
+            return RequestResponse.Result(localizer[nameof(Resources.Program.Game_OperationTooFrequent)],
+                StatusCodes.Status429TooManyRequests);
 
         if (instance.Container is not null)
         {
@@ -1241,11 +1344,10 @@ public class GameController(
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerNotCreated)]));
 
         if (instance.IsContainerOperationTooFrequent)
-            return new JsonResult(new RequestResponse(localizer[nameof(Resources.Program.Game_OperationTooFrequent)],
-                StatusCodes.Status429TooManyRequests))
-            { StatusCode = StatusCodes.Status429TooManyRequests };
+            return RequestResponse.Result(localizer[nameof(Resources.Program.Game_OperationTooFrequent)],
+                StatusCodes.Status429TooManyRequests);
 
-        var destroyId = instance.Container.ContainerId;
+        var destroyId = instance.Container.LogId;
 
         if (!await containerRepository.DestroyContainer(instance.Container, token))
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerDeletionFailed)]));
@@ -1271,7 +1373,8 @@ public class GameController(
         return Ok();
     }
 
-    async Task<ContextInfo> GetContextInfo(int id, bool denyAfterEnded = true, CancellationToken token = default)
+    private async Task<ContextInfo> GetContextInfo(int id, bool denyAfterEnded = true,
+        CancellationToken token = default)
     {
         ContextInfo res = new()
         {
@@ -1283,7 +1386,7 @@ public class GameController(
             return res.WithResult(NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
                 StatusCodes.Status404NotFound)));
 
-        var part = await participationRepository.GetParticipation(res.User!, res.Game, token);
+        var part = await participationRepository.GetParticipation(res.User!.Id, res.Game.Id, token);
 
         if (part is null)
             return res.WithResult(
@@ -1307,10 +1410,31 @@ public class GameController(
         return res;
     }
 
-    static string GameETag(int gameId, DateTimeOffset lastModified) =>
+    private static string GameETag(int gameId, DateTimeOffset lastModified) =>
         $"\"{gameId}-{lastModified.ToUnixTimeSeconds():X}\"";
 
-    class ContextInfo
+    private static Dictionary<ChallengeCategory, IEnumerable<ChallengeInfo>> FilterChallengesByPermission(
+        Dictionary<ChallengeCategory, IEnumerable<ChallengeInfo>> challenges,
+        DivisionItem division)
+    {
+        var res = new Dictionary<ChallengeCategory, IEnumerable<ChallengeInfo>>();
+
+        foreach ((var cat, var chs) in challenges)
+        {
+            var infos = chs.Where(chal =>
+                division.ChallengeConfigs.TryGetValue(chal.Id, out var config)
+                    ? config.Permissions.HasFlag(GamePermission.ViewChallenge)
+                    : division.DefaultPermissions.HasFlag(GamePermission.ViewChallenge)
+            ).ToArray();
+
+            if (infos.Length > 0)
+                res[cat] = infos;
+        }
+
+        return res;
+    }
+
+    private class ContextInfo
     {
         public Game? Game;
         public Participation? Participation;

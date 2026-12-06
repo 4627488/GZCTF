@@ -1,5 +1,4 @@
-using FluentStorage;
-using FluentStorage.Blobs;
+using GZCTF.Storage.Interface;
 
 namespace GZCTF.Models.Request.Game;
 
@@ -48,9 +47,9 @@ public class TeamTrafficModel
             Id = part.Id,
             TeamId = part.Team.Id,
             Name = part.Team.Name,
-            Division = part.Division,
+            Division = part.Division?.Name,
             Avatar = part.Team.AvatarUrl,
-            Count = (await storage.ListAsync(path, cancellationToken: token)).Count
+            Count = await storage.CountAsync(path, token)
         };
     }
 }

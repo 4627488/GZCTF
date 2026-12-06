@@ -22,6 +22,7 @@
         "delete": "Hapus",
         "save": "Simpan template"
       },
+      "flush_scoreboard": "Segarkan papan skor",
       "hint": {
         "add": "Tambahkan hint"
       },
@@ -32,8 +33,11 @@
       "test_container": {
         "create": "Buat",
         "destroy": "Hapus"
-      },
-      "update_accept_count": "Perbarui AC Counter"
+      }
+    },
+    "divisions": {
+      "edit": "Edit divisi",
+      "new": "Divisi baru"
     },
     "games": {
       "challenges": {
@@ -43,6 +47,8 @@
       },
       "copy_public_key": "Salin public key",
       "delete": "Hapus",
+      "export": "Ekspor Game",
+      "import": "Impor Game",
       "new": "Game baru"
     },
     "notices": {
@@ -106,6 +112,10 @@
           "description": "Multiplication of 0.1 CPU core",
           "label": "CPU Limit (0.1 CPUs)"
         },
+        "deadline": {
+          "label": "Batas waktu",
+          "placeholder": "Tidak ada batas waktu"
+        },
         "delete": "Apakah kamu yakin ingin menghapus tantangan {{name}}?",
         "description": "Deskripsi",
         "difficulty": "Tingkat kesulitan",
@@ -116,7 +126,7 @@
         },
         "enable": "Apakah kamu yakin ingin mengaktifkan challenge {{name}}?",
         "flag": {
-          "create": "Buat flag. Beberapa flag harus dipisahkan dengan baris, satu bendera per baris.<br /> Setiap tantangan dapat memiliki beberapa flag. Semua flag yang dikonfigurasi dapat diterima.",
+          "create": "Buat flag. Beberapa flag harus dipisahkan dengan baris, satu bendera per baris.<br/> Setiap tantangan dapat memiliki beberapa flag. Semua flag yang dikonfigurasi dapat diterima.",
           "delete": "Apakah kamu yakin ingin menghapus flag ini?",
           "empty": {
             "description": "Silakan tambahkan flag melalui pojok kanan atas",
@@ -145,6 +155,15 @@
           "description": "Skor minimum: {{min_score}}pts",
           "label": "Rasio skor minimum"
         },
+        "network_mode": {
+          "description": "Akses jaringan publik",
+          "label": "Mode jaringan",
+          "modes": {
+            "custom": "Kustom",
+            "isolated": "Terisolasi",
+            "open": "Terbuka"
+          }
+        },
         "score": "Skor",
         "service_port": {
           "description": "Port servis container",
@@ -170,9 +189,74 @@
           "label": "Jenis"
         }
       },
+      "divisions": {
+        "default_permission_label": "Izin default",
+        "delete_confirm": "Hapus divisi {{name}}?",
+        "empty": {
+          "description": "Klik Divisi Baru untuk membuat divisi pertama",
+          "title": "Belum ada divisi"
+        },
+        "form": {
+          "challenge_overrides": {
+            "description": "Pilih tantangan untuk menyesuaikan izin",
+            "label": "Override Tantangan",
+            "placeholder": "Cari tantangan untuk override izin"
+          },
+          "default_permissions": {
+            "description": "Izin default untuk tim di divisi ini",
+            "label": "Izin default"
+          },
+          "invite_code": {
+            "description": "Menimpa kode undangan pada level game",
+            "label": "Kode undangan"
+          },
+          "name": {
+            "description": "Nama divisi.",
+            "label": "Nama divisi"
+          }
+        },
+        "no_permission": "Tidak ada izin yang diberikan",
+        "override_label": "Override Tantangan",
+        "permissions": {
+          "affect_dynamic_score": {
+            "description": "Memengaruhi perhitungan skor dinamis",
+            "label": "Pengaruh skor dinamis"
+          },
+          "all": "Semua izin",
+          "get_blood": {
+            "description": "Mengizinkan menerima poin bonus hadiah blood",
+            "label": "Hadiah blood"
+          },
+          "get_score": {
+            "description": "Mengizinkan mendapatkan poin untuk tantangan",
+            "label": "Dapatkan skor"
+          },
+          "join_game": {
+            "description": "Mengizinkan pengguna di divisi ini bergabung ke game",
+            "label": "Gabung game"
+          },
+          "rank_overall": {
+            "description": "Mengizinkan tampil di papan peringkat keseluruhan",
+            "label": "Peringkat keseluruhan"
+          },
+          "require_review": {
+            "description": "Pendaftaran tim memerlukan persetujuan manual",
+            "label": "Perlu tinjauan"
+          },
+          "submit_flags": {
+            "description": "Mengizinkan mengirim flag",
+            "label": "Kirim flag"
+          },
+          "view_challenge": {
+            "description": "Mengizinkan melihat deskripsi tantangan",
+            "label": "Lihat tantangan"
+          }
+        },
+        "unknown_challenge": "Tantangan #{{id}}"
+      },
       "info": {
         "accept_without_review": {
-          "description": "Terima langsung setelah pendaftaran tim",
+          "description": "Ditimpa oleh divisi",
           "label": "Terima tanpa ditinjau"
         },
         "container_limit": {
@@ -188,8 +272,9 @@
         "end_date": "Tanggal Berakhir",
         "end_time": "Waktu Selesai",
         "invite_code": {
-          "description": "Biarkan kosong jika tidak ada kode undangan",
-          "label": "Kode Undangan"
+          "description": "Dapat ditimpa oleh divisi",
+          "label": "Kode Undangan",
+          "placeholder": "Biarkan kosong untuk menonaktifkan"
         },
         "member_limit": {
           "description": "0 berarti anggota tim tidak terbatas",
@@ -235,6 +320,7 @@
         },
         "participation": {
           "joined": "Bergabung",
+          "no_division": "Tidak ada divisi",
           "not_joined": "Tidak Terdaftar",
           "stats": "{{count}}/{{total}} bergabung",
           "update": "Apakah kamu ingin mengubah status tim ini menjadi: \"{{status}}\"?"
@@ -403,8 +489,21 @@
         "updated": "Challenge berhasil diperbarui"
       },
       "created": "Game telah dibuat",
+      "divisions": {
+        "created": "Divisi dibuat",
+        "deleted": "Divisi dihapus",
+        "invite_copied": "Kode undangan disalin ke clipboard",
+        "updated": "Divisi diperbarui"
+      },
+      "export": {
+        "exported": "Game berhasil diekspor",
+        "exporting": "Mengekspor game..."
+      },
+      "import": {
+        "imported": "Game berhasil diimpor",
+        "importing": "Mengimpor game..."
+      },
       "info": {
-        "accept_count_updated": "AC counter diperbarui",
         "deleted": "Game dihapus",
         "info_updated": "Game diperbarui",
         "poster": {
@@ -412,7 +511,8 @@
           "uploaded": "Poster berhasil diunggah",
           "uploading": "Mengunggah poster..."
         },
-        "public_key_copied": "Public key disalin ke clipboard"
+        "public_key_copied": "Public key disalin ke clipboard",
+        "scoreboard_flushed": "Cache papan skor telah disegarkan"
       },
       "instances": {
         "created": "Instance berhasil dibuat",
@@ -460,7 +560,7 @@
           }
         }
       },
-      "divisions": "Tekan Enter untuk menambahkan divisi.",
+      "divisions": "Masukkan nama divisi",
       "participation": {
         "bio": "(bio kosong)",
         "team": "(tanpa nama)"
@@ -496,6 +596,7 @@
   "tab": {
     "games": {
       "challenges": "Challenge",
+      "divisions": "Divisi",
       "index": "Game",
       "info": "Informasi",
       "notices": "Notif",

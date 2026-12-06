@@ -1,24 +1,30 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using System.Buffers;
+using System.ComponentModel.DataAnnotations;
+using System.Net;
 using System.Threading.Channels;
 using MemoryPack;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.IO;
 
 namespace GZCTF.Utils;
 
 public static class ChannelService
 {
-    internal static void AddChannel<T>(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        var channel = Channel.CreateUnbounded<T>();
-        services.AddSingleton(channel);
-        services.AddSingleton(channel.Reader);
-        services.AddSingleton(channel.Writer);
+        internal void AddChannel<T>()
+        {
+            var channel = Channel.CreateUnbounded<T>();
+            services.AddSingleton(channel);
+            services.AddSingleton(channel.Reader);
+            services.AddSingleton(channel.Writer);
+        }
     }
 }
 
 internal static class BufferHelper
 {
-    const int DefaultBufferSize = 4096;
+    private const int DefaultBufferSize = 4096;
     private static readonly RecyclableMemoryStreamManager MemoryStreamManager = new();
 
     internal static Stream GetTempStream(long? bufferSize, string? tag = null) =>
@@ -44,7 +50,11 @@ public record TaskResult<TResult>(TaskStatus Status, TResult? Result = default);
 /// </summary>
 /// <param name="Title">Response message</param>
 /// <param name="Status">Status code</param>
-public record RequestResponse(string Title, int Status = StatusCodes.Status400BadRequest);
+public record RequestResponse(string Title, int Status = StatusCodes.Status400BadRequest)
+{
+    internal static IActionResult Result(string title, int status = StatusCodes.Status400BadRequest) =>
+        new JsonResult(new RequestResponse(title, status)) { StatusCode = status };
+}
 
 /// <summary>
 /// Request response
@@ -99,10 +109,11 @@ public record ChallengeModel(int Id, string Title, ChallengeCategory Category)
 /// <param name="Team">Team information</param>
 /// <param name="Status">Team participation status</param>
 /// <param name="Division">Team division</param>
-public record ParticipationModel(int Id, TeamModel Team, ParticipationStatus Status, string? Division)
+/// <param name="DivisionId">Team division ID</param>
+public record ParticipationModel(int Id, TeamModel Team, ParticipationStatus Status, string? Division, int? DivisionId)
 {
     internal static ParticipationModel FromParticipation(Participation part) =>
-        new(part.Id, TeamModel.FromTeam(part.Team), part.Status, part.Division);
+        new(part.Id, TeamModel.FromTeam(part.Team), part.Status, part.Division?.Name, part.DivisionId);
 }
 
 /// <summary>
@@ -131,6 +142,59 @@ public class ArrayResponse<T>(T[] array, int? tot = null)
     /// Total length
     /// </summary>
     public int Total { get; set; } = tot ?? array.Length;
+}
+
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public class IPAddressFormatter : MemoryPackCustomFormatterAttribute<IPAddress>, IMemoryPackFormatter<IPAddress>
+{
+    public void Serialize<TBufferWriter>(ref MemoryPackWriter<TBufferWriter> writer, scoped ref IPAddress? value)
+        where TBufferWriter : IBufferWriter<byte>
+    {
+        if (value is null)
+        {
+            writer.WriteNullObjectHeader();
+            return;
+        }
+
+        // Write object header
+        writer.WriteObjectHeader(1);
+
+        // Get the address bytes and write as byte array
+        // IPv4: 4 bytes, IPv6: 16 bytes
+        Span<byte> addressBytes = stackalloc byte[16];
+        // false: only if the destination is not long enough
+        value.TryWriteBytes(addressBytes, out var bytesWritten);
+        writer.WriteSpan(addressBytes[..bytesWritten]);
+    }
+
+    public void Deserialize(ref MemoryPackReader reader, scoped ref IPAddress? value)
+    {
+        if (!reader.TryReadObjectHeader(out var count))
+        {
+            value = null;
+            return;
+        }
+
+        if (count != 1)
+        {
+            MemoryPackSerializationException.ThrowInvalidPropertyCount(typeof(IPAddress), 1, count);
+            return;
+        }
+
+        // Read the byte array
+        var addressBytes = reader.ReadArray<byte>();
+
+        if (addressBytes is null)
+        {
+            value = null;
+            return;
+        }
+
+        // Construct IPAddress from bytes
+        value = new IPAddress(addressBytes);
+    }
+
+    public override IMemoryPackFormatter<IPAddress> GetFormatter() => this;
 }
 
 /// <summary>
@@ -167,15 +231,17 @@ public class FileRecord
 public readonly struct BloodBonus(long init = BloodBonus.DefaultValue)
 {
     public const long DefaultValue = (50 << 20) + (30 << 10) + 10;
-    const int Mask = 0x3ff;
-    const int Base = 1000;
+    private const int Mask = 0x3ff;
+    private const int Base = 1000;
 
     public long Val { get; } = init;
 
     public static BloodBonus FromValue(long value)
     {
         if ((value & Mask) > Base || ((value >> 10) & Mask) > Base || ((value >> 20) & Mask) > Base)
-            return new();
+            // `new()` would zero-initialize the struct and silently wipe every bonus,
+            // so fall back to the documented default value explicitly
+            return new(DefaultValue);
         return new(value);
     }
 

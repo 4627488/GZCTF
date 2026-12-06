@@ -17,7 +17,7 @@ import { mdiFlag, mdiSnowflake } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
 import dayjs from 'dayjs'
-import { FC } from 'react'
+import { FC, useMemo } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { ScrollingText } from '@Components/ScrollingText'
 import { useLanguage } from '@Utils/I18n'
@@ -25,7 +25,6 @@ import { BloodsTypes, PartialIconProps, useChallengeCategoryLabelMap } from '@Ut
 import { ChallengeInfo, SubmissionType } from '@Api'
 import classes from '@Styles/ChallengeCard.module.css'
 import misc from '@Styles/Misc.module.css'
-import tooltipClasses from '@Styles/Tooltip.module.css'
 
 interface ChallengeCardProps {
   challenge: ChallengeInfo
@@ -64,13 +63,18 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
     }
     : undefined
 
+  const isFaded = useMemo(() => {
+    if (!challenge.deadline) return false
+
+    return dayjs().isAfter(dayjs(challenge.deadline))
+  }, [challenge.deadline])
+
   return (
     <Card
       onClick={onClick}
-      radius="md"
       shadow="sm"
       className={cx(misc.hoverCard, classes.root)}
-      data-solved={solved || undefined}
+      data-faded={solved || isFaded || undefined}
       data-frozen={isFrozen || undefined}
       style={frozenCardStyle}
       data-no-move
@@ -108,7 +112,6 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
                       key={idx}
                       position="bottom"
                       multiline
-                      classNames={tooltipClasses}
                       label={
                         <Stack gap={0}>
                           <Text fw={500} size="sm">
@@ -156,7 +159,6 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
         <Tooltip.Floating
           position="bottom"
           multiline
-          classNames={tooltipClasses}
           label={
             <Stack gap={0}>
               <Text fw={500} size="sm">

@@ -9,6 +9,7 @@
 ![version](https://img.shields.io/github/v/release/GZTimeWalker/GZCTF?include_prereleases&label=version)
 ![license](https://img.shields.io/github/license/GZTimeWalker/GZCTF?color=FF5531)
 [![Crowdin](https://badges.crowdin.net/gzctf/localized.svg)](https://crowdin.com/project/gzctf)
+[![codecov](https://codecov.io/gh/GZTimeWalker/GZCTF/branch/develop/graph/badge.svg)](https://codecov.io/gh/GZTimeWalker/GZCTF)
 
 [![Telegram Group](https://img.shields.io/endpoint?color=blue&url=https%3A%2F%2Ftg.sumanjay.workers.dev%2Fgzctf)](https://telegram.dog/gzctf)
 [![QQ Group](https://img.shields.io/badge/QQ%20Group-903244818-blue)](https://jq.qq.com/?_wv=1027&k=muSqhF9x)
@@ -26,7 +27,7 @@ GZ::CTF は ASP.NET Core を基づいたオープンソース CTF プラット�
 >
 > **アップグレードと移行に関する注意事項:**
 >
-> 1. プラットフォームをアップグレードするには、最新のイメージを取得して再起動するだけで、データベースの移行が自動的に行われます。
+> 1. プラットフォームをアップグレードするには、最新のイメージを取得して再起動するだけで、データベースの移行が自動的に行われます。イメージは Docker Hub（`gztime/gzctf`）と GitHub Container Registry（`ghcr.io/gztimewalker/gzctf/gzctf`）にのみ公開されています。
 > 2. 一般的に、**ダウングレード** 操作はサポートされていません。時間スパンが大きいバージョンのアップグレードは、データの非互換性を引き起こす可能性があるため、**データのバックアップを取ることをお勧めします**。
 > 3. アップグレード後、新しい構成項目やファイル構造の変更がある場合があります。公式ドキュメントやコミュニティに相談することをお勧めします。
 > 4. 別のブランチプロジェクトに移行する場合は、データベース構造が変更されていないかどうかに注意してください。**変更後のデータベースは元のバージョンにロールバックできません**。
@@ -68,7 +69,7 @@ GZ::CTF は ASP.NET Core を基づいたオープンソース CTF プラット�
 - ゲーム中の審判監視、提出とメインイベントのログ
 - チャレンジに対するトラフィック **TCP over WebSocket プロキシ転送**、トラフィック キャプチャの設定ができます
 - Redis ベースのクラスター キャッシュ、PGSQL をデータベースとして使用
-- ローカルディスクおよび**オブジェクトストレージ（MinIO、S3 など）**に基づくストレージバックエンド
+- ローカルディスクおよび**オブジェクトストレージ（RustFS、S3 など）**に基づくストレージバックエンド
 - グローバル設定でプラットフォームタイトルと他の情報を設定可能
 - **ダークモード**、多言語、カスタムテーマのサポート
 - **ウェブサイトのフッター**、**ファビコン**、SEO 向け**HTML の説明**のカスタマイズ可能
@@ -112,6 +113,7 @@ GZ::CTF は ASP.NET Core を基づいたオープンソース CTF プラット�
 ![admin.challenge.flags.webp](assets/images/admin.challenge.flags.webp)
 ![admin.game.info.webp](assets/images/admin.game.info.webp)
 ![admin.game.review.webp](assets/images/admin.game.review.webp)
+![admin.game.divisions.webp](assets/images/admin.game.divisions.webp)
 ![admin.teams.webp](assets/images/admin.teams.webp)
 ![admin.instances.webp](assets/images/admin.instances.webp)
 ![monitor.game.events.webp](assets/images/monitor.game.events.webp)

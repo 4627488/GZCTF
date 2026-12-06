@@ -55,7 +55,7 @@ const Register: FC = () => {
 
   usePageTitle(t('account.title.register'))
 
-  const onRegister = async (event: React.FormEvent) => {
+  const onRegister = async (event: React.SyntheticEvent) => {
     event.preventDefault()
 
     if (pwd !== retypedPwd) {
@@ -112,6 +112,8 @@ const Register: FC = () => {
         cleanUp(true)
 
         if (res.data.data === RegisterStatus.LoggedIn) navigate('/')
+        else if (res.data.data === RegisterStatus.EmailConfirmationRequired)
+          navigate('/account/pending', { state: { email } })
         else navigate('/account/login')
       }
     } catch (err: any) {

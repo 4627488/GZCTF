@@ -154,7 +154,7 @@ public class ResumableUploadService(ILogger<ResumableUploadService> logger, IBlo
             }
 
             temp.Position = 0;
-            var result = await blobRepository.CreateOrUpdateBlob(temp, session.FileName, token);
+            var result = await blobRepository.CreateOrUpdateBlobFromStream(session.FileName, temp, token);
 
             await CleanupSessionAsync(session);
 

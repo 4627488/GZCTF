@@ -63,18 +63,25 @@ public class ChallengeDetailModel
     /// </summary>
     public DateTimeOffset? ScoreFreezeTimeUtc { get; set; }
 
-    internal static ChallengeDetailModel FromInstance(GameInstance gameInstance) =>
+    /// <summary>
+    /// Deadline of the challenge, null means no deadline
+    /// </summary>
+    public DateTimeOffset? Deadline { get; set; }
+
+    internal static ChallengeDetailModel FromInstance(GameInstance gameInstance, int attemptCount,
+        ChallengeInfo? scoreboardChallenge = null) =>
         new()
         {
             Id = gameInstance.Challenge.Id,
             Content = gameInstance.Challenge.Content,
             Hints = gameInstance.Challenge.Hints,
-            Score = gameInstance.Challenge.CurrentScore,
+            Score = scoreboardChallenge?.Score ?? gameInstance.Challenge.CurrentScore,
             Category = gameInstance.Challenge.Category,
             Title = gameInstance.Challenge.Title,
             Type = gameInstance.Challenge.Type,
             Limit = gameInstance.Challenge.SubmissionLimit,
-            Attempts = gameInstance.SubmissionCount,
+            Deadline = gameInstance.Challenge.DeadlineUtc,
+            Attempts = attemptCount,
             ScoreFreezeTimeUtc = gameInstance.Challenge.ScoreFreezeTimeUtc,
             Context = new()
             {

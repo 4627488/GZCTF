@@ -33,6 +33,23 @@
 
   & tbody tr td {
     white-space: nowrap;
+
+    /*
+     * Mantine 9 adds `text-wrap: wrap` to the Text component, which overrides
+     * the inherited `white-space: nowrap` and lets cell content expand to
+     * multiple lines. Reset it so single-line cells stay single-line.
+     */
+    & :where(p) {
+      text-wrap: nowrap;
+    }
+  }
+}
+
+.fixed {
+  table-layout: fixed;
+
+  & tbody tr td {
+    padding: 0.5rem 0.3rem;
   }
 }
 
@@ -40,18 +57,7 @@
   cursor: pointer;
 }
 
-.nopadding {
-  padding: 0;
-  border-collapse: collapse;
-  border-spacing: 0;
-  width: 100%;
-
-  & th {
-    padding-left: 0;
-  }
-
-  & tbody tr td {
-    white-space: nowrap;
-    padding: 0 1rem 0 0;
-  }
+.overflow {
+  scrollbar-width: none;
+  overflow-x: scroll;
 }

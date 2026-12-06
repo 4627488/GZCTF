@@ -16,7 +16,7 @@ import {
 import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiClose, mdiDeleteForeverOutline, mdiDownloadMultiple } from '@mdi/js'
-import Icon from '@mdi/react'
+import { Icon } from '@mdi/react'
 import dayjs from 'dayjs'
 import { CSSProperties, FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,7 +28,6 @@ import { useLanguage } from '@Utils/I18n'
 import { showErrorMsg } from '@Utils/Shared'
 import { HunamizeSize } from '@Utils/Shared'
 import api, { FileRecord } from '@Api'
-import tooltipClasses from '@Styles/Tooltip.module.css'
 
 const SWROptions = {
   refreshInterval: 0,
@@ -137,7 +136,7 @@ const Traffic: FC = () => {
     borderRight: `${rem(2)} solid ${colorScheme === 'dark' ? theme.colors.dark[4] : theme.colors.gray[4]}`,
   }
 
-  const srollHeight = 'calc(100vh - 174px)'
+  const scrollHeight = 'calc(100vh - 174px)'
   const headerHeight = rem(32)
 
   challengeTraffic?.sort((a, b) => a.category?.localeCompare(b.category ?? '') ?? 0)
@@ -154,7 +153,7 @@ const Traffic: FC = () => {
         </Center>
       ) : (
         <Paper shadow="md" p="md">
-          <Grid gutter={0} h="calc(100vh - 142px)">
+          <Grid gap={0} h="calc(100vh - 142px)">
             <Grid.Col span={3} style={innerStyle}>
               <Group h={headerHeight} pb="3px" px="xs">
                 <Text size="md" fw="bold">
@@ -167,7 +166,7 @@ const Traffic: FC = () => {
                 items={challengeTraffic}
                 selectedId={challengeId}
                 onSelect={setChallengeId}
-                h={srollHeight}
+                h={scrollHeight}
               />
             </Grid.Col>
             <Grid.Col span={3} style={innerStyle}>
@@ -182,7 +181,7 @@ const Traffic: FC = () => {
                 items={teamTraffic}
                 selectedId={participationId}
                 onSelect={setParticipationId}
-                h={srollHeight}
+                h={scrollHeight}
               />
             </Grid.Col>
             <Grid.Col span={6}>
@@ -194,7 +193,7 @@ const Traffic: FC = () => {
                   </Text>
                 </Text>
                 <Group justify="right" gap="sm" wrap="nowrap">
-                  <Tooltip label={t('game.button.delete.all_traffic')} position="left" classNames={tooltipClasses}>
+                  <Tooltip label={t('game.button.delete.all_traffic')} position="left">
                     <ActionIcon
                       size="md"
                       onClick={() =>
@@ -209,7 +208,7 @@ const Traffic: FC = () => {
                       <Icon path={mdiDeleteForeverOutline} size={1} />
                     </ActionIcon>
                   </Tooltip>
-                  <Tooltip label={t('game.button.download.all_traffic')} position="left" classNames={tooltipClasses}>
+                  <Tooltip label={t('game.button.download.all_traffic')} position="left">
                     <ActionIcon size="md" onClick={onDownloadAll}>
                       <Icon path={mdiDownloadMultiple} size={1} />
                     </ActionIcon>
@@ -221,7 +220,7 @@ const Traffic: FC = () => {
                 itemComponent={FileItem}
                 itemComponentProps={{ onDownload, onDelete, disabled, t, locale }}
                 items={orderedFileRecords}
-                h={srollHeight}
+                h={scrollHeight}
               />
             </Grid.Col>
           </Grid>

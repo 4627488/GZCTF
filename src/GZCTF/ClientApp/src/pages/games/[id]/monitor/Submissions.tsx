@@ -27,6 +27,7 @@ import {
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import * as signalR from '@microsoft/signalr'
+import cx from 'clsx'
 import dayjs from 'dayjs'
 import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -38,7 +39,6 @@ import { useDisplayInputStyles } from '@Utils/ThemeOverride'
 import { useGame } from '@Hooks/useGame'
 import api, { AnswerResult, Submission } from '@Api'
 import tableClasses from '@Styles/Table.module.css'
-import tooltipClasses from '@Styles/Tooltip.module.css'
 
 const ITEM_COUNT_PER_PAGE = 50
 
@@ -70,8 +70,9 @@ const Submissions: FC = () => {
 
   const [activePage, setPage] = useState(1)
 
-  const [, update] = useState(new Date())
-  const newSubmissions = useRef<Submission[]>([])
+  // realtime submissions buffered on top of the fetched page, kept in state so it is
+  // not read from a mutable ref during render
+  const [newSubmissions, setNewSubmissions] = useState<Submission[]>([])
   const [submissions, setSubmissions] = useState<Submission[]>()
   const [type, setType] = useState<AnswerResult | 'All'>('All')
   const [disabled, setDisabled] = useState(false)
@@ -92,6 +93,9 @@ const Submissions: FC = () => {
 
   useEffect(() => {
     const fetchSubmissions = async () => {
+      // the freshly fetched first page already contains the buffered submissions
+      if (activePage === 1) setNewSubmissions((prev) => (prev.length ? [] : prev))
+
       try {
         const res = await api.game.gameSubmissions(numId, {
           type: type === 'All' ? undefined : type,
@@ -110,10 +114,6 @@ const Submissions: FC = () => {
     }
 
     fetchSubmissions()
-
-    if (activePage === 1) {
-      newSubmissions.current = []
-    }
   }, [activePage, type, numId, t])
 
   useEffect(() => {
@@ -129,8 +129,7 @@ const Submissions: FC = () => {
 
       connection.on('ReceivedSubmissions', (message: Submission) => {
         console.log(message)
-        newSubmissions.current = [message, ...newSubmissions.current]
-        update(new Date(message.time!))
+        setNewSubmissions((prev) => [message, ...prev])
       })
 
       const startConnection = async () => {
@@ -156,12 +155,12 @@ const Submissions: FC = () => {
     }
   }, [game, numId, t])
 
-  const filteredSubs = newSubmissions.current.filter((item) => type === 'All' || item.status === type)
+  const filteredSubs = newSubmissions.filter((item) => type === 'All' || item.status === type)
 
   const rows = [...(activePage === 1 ? filteredSubs : []), ...(submissions ?? [])].map((item, i) => (
     <Table.Tr
       key={`${item.time}@${i}`}
-      className={i === 0 && activePage === 1 && filteredSubs.length > 0 ? tableClasses.fade : undefined}
+      className={cx({ [tableClasses.fade]: i === 0 && activePage === 1 && filteredSubs.length > 0 })}
     >
       <Table.Td>
         <Icon {...iconMap.get(item.status ?? AnswerResult.FlagSubmitted)!} />
@@ -191,9 +190,9 @@ const Submissions: FC = () => {
   const onDownloadSubmissionSheet = () =>
     downloadBlob(
       api.game.gameSubmissionSheet(numId, { format: 'blob' }),
-      `Submission_${numId}_${Date.now()}.xlsx`,
       setDisabled,
-      t
+      t,
+      `Submission_${numId}_${Date.now()}.xlsx`
     )
 
   return (
@@ -221,7 +220,7 @@ const Submissions: FC = () => {
           ]}
         />
         <Group justify="right">
-          <Tooltip label={t('game.button.download.submissionsheet')} position="left" classNames={tooltipClasses}>
+          <Tooltip label={t('game.button.download.submissionsheet')} position="left">
             <ActionIcon disabled={disabled} size="lg" onClick={onDownloadSubmissionSheet}>
               <Icon path={mdiDownload} size={1} />
             </ActionIcon>

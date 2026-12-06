@@ -347,6 +347,18 @@
   <data name="ContainerManager_DockerMode" xml:space="preserve">
     <value>Режим контейнеризации：Docker Instance Container Controls</value>
   </data>
+  <data name="ContainerManager_ImageInspectFailed" xml:space="preserve">
+    <value>Не удалось проверить образ контейнера {0}</value>
+  </data>
+  <data name="ContainerManager_ImageMissing" xml:space="preserve">
+    <value>Образ контейнера {0} отсутствует при создании контейнера</value>
+  </data>
+  <data name="ContainerManager_ImageNotFound" xml:space="preserve">
+    <value>Образ контейнера {0} отсутствует локально, а политика загрузки образов не разрешает его загрузку</value>
+  </data>
+  <data name="ContainerManager_ImagePullFailed" xml:space="preserve">
+    <value>Не удалось загрузить образ контейнера {0}</value>
+  </data>
   <data name="ContainerManager_K8sMode" xml:space="preserve">
     <value>Режим контейнеризации：K8s Cluster Pod Container Control</value>
   </data>
@@ -437,6 +449,9 @@
   <data name="File_SizeZero" xml:space="preserve">
     <value>Недопустимый файл</value>
   </data>
+  <data name="File_TypeNotSupported" xml:space="preserve">
+    <value>Тип файла не поддерживается</value>
+  </data>
   <data name="FlagChecker_AnswerAccepted" xml:space="preserve">
     <value>[AC] Команда [{0}] предоставила верный ответ [{2}] на задание [{1}]</value>
   </data>
@@ -481,6 +496,21 @@
   </data>
   <data name="Game_DeletionFailed" xml:space="preserve">
     <value>Не удалось удалить игру, связанные файлы могли быть повреждены. Пожалуйста, попробуйте снова</value>
+  </data>
+  <data name="Game_Exported" xml:space="preserve">
+    <value>Игра "{0}" экспортирована как {1}</value>
+  </data>
+  <data name="Game_ExportFailed" xml:space="preserve">
+    <value>Не удалось экспортировать игру "{0}"</value>
+  </data>
+  <data name="Game_Imported" xml:space="preserve">
+    <value>Игра успешно импортирована (ID: {0}) из файла {1}</value>
+  </data>
+  <data name="Game_ImportFailed" xml:space="preserve">
+    <value>Не удалось импортировать игру из файла {0}</value>
+  </data>
+  <data name="Game_ImportInvalidPackage" xml:space="preserve">
+    <value>Неверный формат пакета игры</value>
   </data>
   <data name="GameRepository_GameDeletionTeams" xml:space="preserve">
     <value>Очистка файлов команд ({1}) для игры {0}...</value>
@@ -571,6 +601,9 @@
   </data>
   <data name="Game_WriteupSubmitted" xml:space="preserve">
     <value>Команда {0} отправила отчет на {1}</value>
+  </data>
+  <data name="Game_DivisionRequired" xml:space="preserve">
+    <value>Выбор подразделения требуется для участия в этой игре</value>
   </data>
   <data name="Header_Captain" xml:space="preserve">
     <value>Капитан</value>
@@ -710,6 +743,9 @@
   <data name="Init_PostTitle" xml:space="preserve">
     <value>Добро пожаловать в GZ::CTF!</value>
   </data>
+  <data name="Init_XorKeyNotSet" xml:space="preserve">
+    <value>Поле XorKey не сконфигурировано, пожалуйста проверьте конфигурацию запуска платформы</value>
+  </data>
   <data name="InstanceRepository_ContainerAutoDestroy" xml:space="preserve">
     <value>Контейнер [{2}] команды {0} из задания {1} автоматически уничтожен</value>
   </data>
@@ -762,7 +798,7 @@
     <value>Отправка письма: {0}</value>
   </data>
   <data name="MailSender_Template" xml:space="preserve">
-    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;Здравствуйте, {userName}!&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;Если кнопка выше не работает, откройте следующую ссылку в Вашем браузере: &lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Если Вы не запрашивали это действие, просто проигнорируйте это письмо. &lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
+    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;Здравствуйте, {userName}!&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;Если кнопка выше не работает, откройте следующую ссылку в Вашем браузере: &lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;Если Вы не запрашивали это действие, просто проигнорируйте это письмо. &lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
   </data>
   <data name="MailSender_VerifyEmailButton" xml:space="preserve">
     <value>Подтвердить E-mail</value>
@@ -945,7 +981,7 @@
     <value>Контейнер не существует</value>
   </data>
   <data name="Container_TestContainerCreated" xml:space="preserve">
-    <value>Тестовый контейнер {0} успешно создан</value>
+    <value>Тестовый контейнер [{0}] успешно создан</value>
   </data>
   <data name="File_CreationFailed" xml:space="preserve">
     <value>Не удалось создать файл</value>
@@ -1054,5 +1090,47 @@
   </data>
   <data name="Init_StorageInitFailed" xml:space="preserve">
     <value>Ошибка инициализации поставщика хранилища: {0}</value>
+  </data>
+  <data name="Division_NotFound" xml:space="preserve">
+    <value>Дивизион не найден</value>
+  </data>
+  <data name="Challenge_SubmissionNoPermission" xml:space="preserve">
+    <value>Нет прав для отправки флагов</value>
+  </data>
+  <data name="Challenge_DeadlinePassed" xml:space="preserve">
+    <value>Срок сдачи этого задания истёк</value>
+  </data>
+  <data name="Account_PasskeyFailed" xml:space="preserve">
+    <value>Не удалось проверить passkey или учётную запись. Попробуйте ещё раз.</value>
+  </data>
+  <data name="Account_PasskeyLimit" xml:space="preserve">
+    <value>Максимальное количество passkey: {0}.</value>
+  </data>
+  <data name="Auth_InvalidRequestToken" xml:space="preserve">
+    <value>Не удалось проверить запрос. Обновите страницу и попробуйте ещё раз.</value>
+  </data>
+  <data name="Account_UserLockedOut" xml:space="preserve">
+    <value>Ваша учётная запись временно заблокирована. Попробуйте позже.</value>
+  </data>
+  <data name="Account_PasskeyAdded" xml:space="preserve">
+    <value>Passkey добавлен</value>
+  </data>
+  <data name="Account_PasskeyRenamed" xml:space="preserve">
+    <value>Passkey переименован</value>
+  </data>
+  <data name="Account_PasskeyRemoved" xml:space="preserve">
+    <value>Passkey удалён</value>
+  </data>
+  <data name="Model_PasskeyCredentialRequired" xml:space="preserve">
+    <value>Требуется ответ passkey</value>
+  </data>
+  <data name="Model_PasskeyCredentialTooLong" xml:space="preserve">
+    <value>Ответ passkey слишком большой</value>
+  </data>
+  <data name="Model_PasskeyNameRequired" xml:space="preserve">
+    <value>Укажите название passkey</value>
+  </data>
+  <data name="Model_PasskeyNameTooLong" xml:space="preserve">
+    <value>Название passkey не должно превышать {1} символов</value>
   </data>
 </root>
