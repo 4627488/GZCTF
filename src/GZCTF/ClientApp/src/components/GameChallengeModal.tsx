@@ -1,11 +1,13 @@
-import { ModalProps } from '@mantine/core'
+import { Badge, Divider, Group, Modal, ModalProps, Stack, Text, Title } from '@mantine/core'
 import { useInputState } from '@mantine/hooks'
 import { notifications, showNotification, updateNotification } from '@mantine/notifications'
-import { mdiCheck, mdiClose, mdiLoading } from '@mdi/js'
+import { mdiCheck, mdiClose, mdiLoading, mdiRobotOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import React, { FC, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { AgentRunPanel } from '@Components/AgentRunPanel'
 import { ChallengeModal } from '@Components/ChallengeModal'
+import { Markdown } from '@Components/MarkdownRenderer'
 import { encryptApiData } from '@Utils/Crypto'
 import { showErrorMsg } from '@Utils/Shared'
 import { ChallengeCategoryItemProps } from '@Utils/Shared'
@@ -246,6 +248,42 @@ export const GameChallengeModal: FC<GameChallengeModalProps> = (props) => {
       setSolvedChallengeId(null)
     }
   })
+
+  if (challenge?.isAgentOnly) {
+    return (
+      <Modal
+        {...modalProps}
+        size="xl"
+        title={
+          <Group gap="xs">
+            <Icon path={mdiRobotOutline} size={1} />
+            <Title order={4}>{challenge.title || title}</Title>
+            <Badge color="violet" variant="light">
+              AGENT ONLY
+            </Badge>
+            <Badge color="teal" variant="light">
+              {challenge.score ?? score} pts
+            </Badge>
+          </Group>
+        }
+      >
+        <Stack gap="sm">
+          {challenge.content && <Markdown source={challenge.content} />}
+          {challenge.context?.url && (
+            <Text size="xs" c="dimmed">
+              附件将在 Agent 运行时自动只读挂载至沙箱 /attachments 目录。
+            </Text>
+          )}
+          <Divider />
+          <AgentRunPanel
+            gameId={gameId}
+            challengeId={challengeId}
+            onSolved={() => setSolvedChallengeId(challengeId)}
+          />
+        </Stack>
+      </Modal>
+    )
+  }
 
   return (
     <ChallengeModal

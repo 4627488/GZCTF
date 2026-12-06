@@ -101,6 +101,52 @@ public class GameChallenge : Challenge
             ScoreFreezeTimeUtc = null;
     }
 
+    /// <summary>
+    /// Whether this challenge is an Agent-only mirrored challenge
+    /// </summary>
+    public bool IsAgentOnly { get; set; }
+
+    /// <summary>
+    /// Source challenge ID when this challenge is an Agent-only mirror
+    /// </summary>
+    public int? SourceChallengeId { get; set; }
+
+    /// <summary>
+    /// Source challenge navigation (for Agent-only mirror)
+    /// </summary>
+    public GameChallenge? SourceChallenge { get; set; }
+
+    /// <summary>
+    /// Linked Agent-only mirror challenge (for normal challenge)
+    /// </summary>
+    public GameChallenge? AgentMirrorChallenge { get; set; }
+
+    internal void SyncFromSource(GameChallenge source)
+    {
+        Title = source.Title;
+        Content = source.Content;
+        Category = source.Category;
+        Type = source.Type;
+        Hints = source.Hints is null ? null : [.. source.Hints];
+        DeadlineUtc = source.DeadlineUtc;
+        SubmissionLimit = source.SubmissionLimit;
+        ContainerImage = source.ContainerImage;
+        MemoryLimit = source.MemoryLimit;
+        StorageLimit = source.StorageLimit;
+        CPUCount = source.CPUCount;
+        ExposePort = source.ExposePort;
+        NetworkMode = source.NetworkMode;
+        FileName = source.FileName;
+        FlagTemplate = source.FlagTemplate;
+        AttachmentId = source.AttachmentId;
+        EnableTrafficCapture = source.EnableTrafficCapture;
+        DisableBloodBonus = source.DisableBloodBonus;
+        ScoreFreezeTimeUtc = source.ScoreFreezeTimeUtc;
+        OriginalScore = source.OriginalScore;
+        MinScoreRate = source.MinScoreRate;
+        Difficulty = source.Difficulty;
+    }
+
     #region Db Relationship
 
     /// <summary>

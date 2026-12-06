@@ -98,6 +98,7 @@ internal static class AppExtensions
             app.MapHub<UserHub>("/hub/user");
             app.MapHub<MonitorHub>("/hub/monitor");
             app.MapHub<AdminHub>("/hub/admin");
+            app.MapHub<AgentHub>("/hub/agent");
 
             app.UseIndexAsync();
         }

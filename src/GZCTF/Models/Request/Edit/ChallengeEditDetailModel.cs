@@ -161,6 +161,26 @@ public class ChallengeEditDetailModel
     [Required]
     public double Difficulty { get; set; } = 3;
 
+    /// <summary>
+    /// Whether this challenge is an Agent-only mirrored challenge
+    /// </summary>
+    public bool IsAgentOnly { get; set; }
+
+    /// <summary>
+    /// Whether Agent mode is enabled on this source challenge
+    /// </summary>
+    public bool EnableAgentMode { get; set; }
+
+    /// <summary>
+    /// Source challenge ID if this is an Agent-only mirror
+    /// </summary>
+    public int? SourceChallengeId { get; set; }
+
+    /// <summary>
+    /// Linked Agent mirror challenge ID if enabled
+    /// </summary>
+    public int? AgentMirrorChallengeId { get; set; }
+
     internal static ChallengeEditDetailModel FromChallenge(GameChallenge chal) =>
         new()
         {
@@ -184,6 +204,10 @@ public class ChallengeEditDetailModel
             OriginalScore = chal.OriginalScore,
             MinScoreRate = chal.MinScoreRate,
             Difficulty = chal.Difficulty,
+            IsAgentOnly = chal.IsAgentOnly,
+            EnableAgentMode = chal.AgentMirrorChallenge?.IsEnabled ?? false,
+            SourceChallengeId = chal.SourceChallengeId,
+            AgentMirrorChallengeId = chal.AgentMirrorChallenge?.Id,
             FileName = chal.FileName,
             Attachment = chal.Attachment,
             SubmissionLimit = chal.SubmissionLimit,

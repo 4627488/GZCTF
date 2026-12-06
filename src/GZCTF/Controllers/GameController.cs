@@ -338,13 +338,16 @@ public class GameController(
     [HttpGet("{id:int}/Scoreboard")]
     [ProducesResponseType(typeof(ScoreboardModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Scoreboard([FromRoute] int id, CancellationToken token)
+    public async Task<IActionResult> Scoreboard([FromRoute] int id, [FromQuery] bool agentOnly = false,
+        CancellationToken token = default)
     {
-        var scoreboard = await gameRepository.TryGetScoreboard(id, token);
+        var scoreboard = agentOnly
+            ? await gameRepository.TryGetAgentScoreboard(id, token)
+            : await gameRepository.TryGetScoreboard(id, token);
         string eTag;
         if (scoreboard is not null)
         {
-            eTag = GameETag(id, scoreboard.UpdateTimeUtc);
+            eTag = GameETag(id, scoreboard.UpdateTimeUtc) + (agentOnly ? "-agent" : "");
             if (ContextHelper.IsNotModified(Request, Response, eTag, scoreboard.UpdateTimeUtc))
                 return StatusCode(StatusCodes.Status304NotModified);
 
@@ -360,9 +363,11 @@ public class GameController(
         if (DateTimeOffset.UtcNow < game.StartTimeUtc)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_NotStarted)]));
 
-        scoreboard = await gameRepository.GetScoreboard(game, token);
+        scoreboard = agentOnly
+            ? await gameRepository.GetAgentScoreboard(game, token)
+            : await gameRepository.GetScoreboard(game, token);
         var lastModified = scoreboard.UpdateTimeUtc;
-        eTag = GameETag(game.Id, lastModified);
+        eTag = GameETag(game.Id, lastModified) + (agentOnly ? "-agent" : "");
         ContextHelper.SetCacheHeaders(Response, eTag, lastModified);
 
         return Ok(scoreboard);
@@ -994,6 +999,9 @@ public class GameController(
                 return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_ChallengeNotFound)],
                     StatusCodes.Status404NotFound));
 
+            if (instance.Challenge.IsAgentOnly)
+                return BadRequest(new RequestResponse("This challenge can only be solved by an autonomous Agent."));
+
             // Check if submission exceeds challenge deadline (only reject in non-practice mode)
             var hasExceededDeadline = instance.Challenge.DeadlineUtc is { } deadline && submitTime > deadline;
             if (hasExceededDeadline && !context.Game!.PracticeMode)
@@ -1227,6 +1235,9 @@ public class GameController(
             return BadRequest(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerCreationNotAllowed)]));
 
+        if (instance.Challenge.IsAgentOnly)
+            return BadRequest(new RequestResponse("Containers for Agent-only challenges are managed by the Agent."));
+
         if (instance.IsContainerOperationTooFrequent)
             return RequestResponse.Result(localizer[nameof(Resources.Program.Game_OperationTooFrequent)],
                 StatusCodes.Status429TooManyRequests);
@@ -1289,6 +1300,9 @@ public class GameController(
             return BadRequest(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerCreationNotAllowed)]));
 
+        if (instance.Challenge.IsAgentOnly)
+            return BadRequest(new RequestResponse("Containers for Agent-only challenges are managed by the Agent."));
+
         if (instance.Container is null)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerNotCreated)]));
 
@@ -1339,6 +1353,9 @@ public class GameController(
         if (!instance.Challenge.Type.IsContainer())
             return BadRequest(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerCreationNotAllowed)]));
+
+        if (instance.Challenge.IsAgentOnly)
+            return BadRequest(new RequestResponse("Containers for Agent-only challenges are managed by the Agent."));
 
         if (instance.Container is null)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerNotCreated)]));

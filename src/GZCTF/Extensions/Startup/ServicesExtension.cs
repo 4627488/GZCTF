@@ -4,6 +4,7 @@ using GZCTF.Models.Internal;
 using GZCTF.Repositories;
 using GZCTF.Repositories.Interface;
 using GZCTF.Services;
+using GZCTF.Services.Agent;
 using GZCTF.Services.Cache;
 using GZCTF.Services.Config;
 using GZCTF.Services.Container;
@@ -33,6 +34,7 @@ internal static class ServicesExtension
             builder.AddConfig<GlobalConfig>();
             builder.AddConfig<ManagedConfig>();
             builder.AddConfig<ContainerPolicy>();
+            builder.AddConfig<AgentPolicy>();
             builder.AddConfig<ContainerProvider>();
 
             builder.Services.Configure<RegistrySet<RegistryConfig>>(builder.Configuration.GetSection("Registries"));
@@ -87,6 +89,11 @@ internal static class ServicesExtension
             builder.Services.AddScoped<ExcelHelper>();
             builder.Services.AddScoped<GameExportService>();
             builder.Services.AddScoped<GameImportService>();
+            builder.Services.AddScoped<AgentService>();
+            builder.Services.AddHttpClient("AgentRunner", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(30);
+            });
 
             builder.Services.AddChannel<Submission>();
             builder.Services.AddChannel<CacheRequest>();

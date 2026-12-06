@@ -68,6 +68,11 @@ public class ChallengeDetailModel
     /// </summary>
     public DateTimeOffset? Deadline { get; set; }
 
+    /// <summary>
+    /// Whether this challenge can only be solved by an autonomous Agent
+    /// </summary>
+    public bool IsAgentOnly { get; set; }
+
     internal static ChallengeDetailModel FromInstance(GameInstance gameInstance, int attemptCount,
         ChallengeInfo? scoreboardChallenge = null) =>
         new()
@@ -83,10 +88,11 @@ public class ChallengeDetailModel
             Deadline = gameInstance.Challenge.DeadlineUtc,
             Attempts = attemptCount,
             ScoreFreezeTimeUtc = gameInstance.Challenge.ScoreFreezeTimeUtc,
+            IsAgentOnly = gameInstance.Challenge.IsAgentOnly,
             Context = new()
             {
-                InstanceEntry = gameInstance.Container?.Entry,
-                CloseTime = gameInstance.Container?.ExpectStopAt,
+                InstanceEntry = gameInstance.Challenge.IsAgentOnly ? null : gameInstance.Container?.Entry,
+                CloseTime = gameInstance.Challenge.IsAgentOnly ? null : gameInstance.Container?.ExpectStopAt,
                 Url = gameInstance.AttachmentUrl,
                 FileSize = gameInstance.Attachment?.FileSize
             }

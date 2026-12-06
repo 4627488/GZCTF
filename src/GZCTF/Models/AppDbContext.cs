@@ -41,6 +41,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
     public DbSet<ExerciseDependency> ExerciseDependencies { get; set; } = null!;
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
     public DbSet<ApiToken> ApiTokens { get; set; } = null!;
+    public DbSet<TeamAgentConfig> TeamAgentConfigs { get; set; } = null!;
+    public DbSet<TeamAgentTool> TeamAgentTools { get; set; } = null!;
+    public DbSet<AgentRun> AgentRuns { get; set; } = null!;
+    public DbSet<AgentTraceEvent> AgentTraceEvents { get; set; } = null!;
 
     private static ValueConverter<T?, string> GetJsonConverter<T>() where T : class, new() =>
         new(
@@ -291,6 +295,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.HasMany(e => e.DivisionConfigs)
                 .WithOne(e => e.Challenge)
                 .HasForeignKey(e => e.ChallengeId);
+
+            entity.HasOne(e => e.SourceChallenge)
+                .WithOne(e => e.AgentMirrorChallenge)
+                .HasForeignKey<GameChallenge>(e => e.SourceChallengeId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(e => e.SourceChallengeId)
+                .IsUnique()
+                .HasFilter("\"SourceChallengeId\" IS NOT NULL");
         });
 
         builder.Entity<Division>(entity =>
@@ -458,6 +471,49 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) :
             entity.Property(e => e.Status)
                 .HasConversion<string>()
                 .HasMaxLength(Limits.MaxLogStatusLength);
+        });
+
+        builder.Entity<TeamAgentConfig>(entity =>
+        {
+            entity.HasOne(e => e.Participation)
+                .WithMany()
+                .HasForeignKey(e => e.ParticipationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<TeamAgentTool>(entity =>
+        {
+            entity.HasOne(e => e.Participation)
+                .WithMany()
+                .HasForeignKey(e => e.ParticipationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AgentRun>(entity =>
+        {
+            entity.Property(e => e.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.HasOne(e => e.Participation)
+                .WithMany()
+                .HasForeignKey(e => e.ParticipationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Challenge)
+                .WithMany()
+                .HasForeignKey(e => e.ChallengeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.TriggeredByUser)
+                .WithMany()
+                .HasForeignKey(e => e.TriggeredByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasMany(e => e.Events)
+                .WithOne(e => e.AgentRun)
+                .HasForeignKey(e => e.AgentRunId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

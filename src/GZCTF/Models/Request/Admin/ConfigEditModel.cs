@@ -21,4 +21,9 @@ public class ConfigEditModel
     /// Game policy
     /// </summary>
     public ContainerPolicy? ContainerPolicy { get; set; }
+
+    /// <summary>
+    /// Autonomous Agent policy
+    /// </summary>
+    public AgentPolicy? AgentPolicy { get; set; }
 }

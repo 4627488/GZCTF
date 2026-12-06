@@ -36,7 +36,8 @@ import {
   PartialIconProps,
 } from '@Utils/Shared'
 import { useGameScoreboard } from '@Hooks/useGame'
-import { ChallengeInfo, ChallengeCategory, ScoreboardItem, SubmissionType } from '@Api'
+import { agentApi } from '@Utils/AgentApi'
+import { ChallengeInfo, ChallengeCategory, ScoreboardItem, ScoreboardModel, SubmissionType } from '@Api'
 import misc from '@Styles/Misc.module.css'
 import classes from '@Styles/ScoreboardTable.module.css'
 
@@ -253,9 +254,10 @@ const ITEM_COUNT_PER_PAGE = 30
 export interface ScoreboardProps {
   divisionId: number | null
   setDivisionId: (div: number | null) => void
+  agentOnly?: boolean
 }
 
-export const ScoreboardTable: FC<ScoreboardProps> = ({ divisionId, setDivisionId }) => {
+export const ScoreboardTable: FC<ScoreboardProps> = ({ divisionId, setDivisionId, agentOnly = false }) => {
   const { id } = useParams()
   const numId = parseInt(id ?? '-1')
   const { iconMap } = SubmissionTypeIconMap(1)
@@ -264,7 +266,29 @@ export const ScoreboardTable: FC<ScoreboardProps> = ({ divisionId, setDivisionId
   const [keyword, setKeyword] = useState('')
   const [debouncedKeyword] = useDebouncedValue(keyword, 400)
 
-  const { scoreboard } = useGameScoreboard(numId)
+  const { scoreboard: totalScoreboard } = useGameScoreboard(numId)
+  const [agentScoreboard, setAgentScoreboard] = useState<ScoreboardModel | undefined>(undefined)
+
+  useEffect(() => {
+    if (!agentOnly || numId <= 0) return
+    let active = true
+    const load = () => {
+      agentApi
+        .getAgentScoreboard(numId)
+        .then((data) => {
+          if (active) setAgentScoreboard(data)
+        })
+        .catch(() => {})
+    }
+    load()
+    const timer = setInterval(load, 30 * 1000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [agentOnly, numId])
+
+  const scoreboard = agentOnly ? agentScoreboard : totalScoreboard
 
   const divisionMap = useMemo(() => {
     const map = new Map<number, string>()

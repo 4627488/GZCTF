@@ -69,6 +69,30 @@ const GameChallengeEdit: FC = () => {
     }
   }
 
+  const onToggleAgentMode = async (
+    challenge: ChallengeInfoModel,
+    setCardDisabled: Dispatch<SetStateAction<boolean>>
+  ) => {
+    setCardDisabled(true)
+    try {
+      await api.edit.editUpdateGameChallenge(numId, challenge.id!, {
+        enableAgentMode: !challenge.enableAgentMode,
+      })
+      showNotification({
+        color: 'teal',
+        message: !challenge.enableAgentMode
+          ? `已为「${challenge.title}」开启 Agent 模式并生成 Agent 镜像题`
+          : `已关闭「${challenge.title}」的 Agent 模式`,
+        icon: <Icon path={mdiCheck} size={1} />,
+      })
+      mutate()
+    } catch (e) {
+      showErrorMsg(e, t)
+    } finally {
+      setCardDisabled(false)
+    }
+  }
+
   const onFlushScoreboard = async () => {
     if (!numId) return
 
@@ -135,7 +159,12 @@ const GameChallengeEdit: FC = () => {
           <SimpleGrid pr={6} cols={{ base: 2, w18: 3, w24: 4, w30: 5, w36: 6, w42: 7, w48: 8 }} spacing="sm">
             {filteredChallenges &&
               filteredChallenges.map((challenge) => (
-                <ChallengeEditCard key={challenge.id} challenge={challenge} onToggle={onToggle} />
+                <ChallengeEditCard
+                  key={challenge.id}
+                  challenge={challenge}
+                  onToggle={onToggle}
+                  onToggleAgentMode={onToggleAgentMode}
+                />
               ))}
           </SimpleGrid>
         )}

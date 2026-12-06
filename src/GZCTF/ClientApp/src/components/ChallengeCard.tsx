@@ -1,4 +1,5 @@
 import {
+  Badge,
   Box,
   Card,
   Center,
@@ -80,8 +81,13 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
       data-no-move
     >
       <Stack gap="xs" pos="relative" style={{ zIndex: 99 }}>
-        <Group h="30px" wrap="nowrap" justify="space-between" gap={2}>
+        <Group h="30px" wrap="nowrap" justify="space-between" gap={4}>
           <ScrollingText text={challenge.title || ''} size="lg" />
+          {challenge.isAgentOnly && (
+            <Badge size="xs" color="violet" variant="filled" style={{ flexShrink: 0 }}>
+              AGENT
+            </Badge>
+          )}
         </Group>
         <Divider size="sm" color={cateData?.color} />
         <Group wrap="nowrap" justify="space-between" align="center" gap={2}>

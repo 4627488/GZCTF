@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Badge,
   Card,
   Group,
   Progress,
@@ -10,7 +11,7 @@ import {
   useMantineColorScheme,
   useMantineTheme,
 } from '@mantine/core'
-import { mdiDatabaseEditOutline, mdiPuzzleEditOutline } from '@mdi/js'
+import { mdiDatabaseEditOutline, mdiPuzzleEditOutline, mdiRobotOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import { Dispatch, FC, SetStateAction, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,9 +23,10 @@ import classes from '@Styles/ChallengeEditCard.module.css'
 interface ChallengeEditCardProps {
   challenge: ChallengeInfoModel
   onToggle: (challenge: ChallengeInfoModel, setDisabled: Dispatch<SetStateAction<boolean>>) => void
+  onToggleAgentMode?: (challenge: ChallengeInfoModel, setDisabled: Dispatch<SetStateAction<boolean>>) => void
 }
 
-export const ChallengeEditCard: FC<ChallengeEditCardProps> = ({ challenge, onToggle }) => {
+export const ChallengeEditCard: FC<ChallengeEditCardProps> = ({ challenge, onToggle, onToggleAgentMode }) => {
   const challengeCategoryLabelMap = useChallengeCategoryLabelMap()
   const data = challengeCategoryLabelMap.get(challenge.category as ChallengeCategory)
   const theme = useMantineTheme()
@@ -60,15 +62,38 @@ export const ChallengeEditCard: FC<ChallengeEditCardProps> = ({ challenge, onTog
         <Icon path={data!.icon} color={theme.colors[data?.color ?? theme.primaryColor][5]} size={1.2} />
 
         <Stack gap={0} maw={contentWidth} miw={contentWidth}>
-          <Text truncate fw="bold">
-            {challenge.title}
-          </Text>
-          <Text size="sm" fw="bold" ff="monospace" w="5rem">
-            {challenge.score}
-            <Text span fw="bold" c="dimmed">
-              /{challenge.originalScore}pts
+          <Group gap={4} wrap="nowrap">
+            <Text truncate fw="bold">
+              {challenge.title}
             </Text>
-          </Text>
+            {challenge.isAgentOnly && (
+              <Badge size="xs" color="violet" variant="filled" style={{ flexShrink: 0 }}>
+                AGENT
+              </Badge>
+            )}
+          </Group>
+          <Group gap="xs" wrap="nowrap">
+            <Text size="sm" fw="bold" ff="monospace">
+              {challenge.score}
+              <Text span fw="bold" c="dimmed">
+                /{challenge.originalScore}pts
+              </Text>
+            </Text>
+            {!challenge.isAgentOnly && onToggleAgentMode && (
+              <Tooltip label={challenge.enableAgentMode ? '已开启 Agent 模式（点击关闭）' : '开启 Agent 自主做题模式'}>
+                <Group gap={4} wrap="nowrap">
+                  <Icon path={mdiRobotOutline} size={0.7} />
+                  <Switch
+                    size="xs"
+                    color="violet"
+                    disabled={disabled}
+                    checked={Boolean(challenge.enableAgentMode)}
+                    onChange={() => onToggleAgentMode(challenge, setDisabled)}
+                  />
+                </Group>
+              </Tooltip>
+            )}
+          </Group>
         </Stack>
 
         <Tooltip label={t('admin.button.challenges.edit')} position="left" offset={10} classNames={classes}>

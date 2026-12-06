@@ -101,6 +101,84 @@ public class ContainerPolicy
     public int RenewalWindow { get; set; } = 10;
 }
 
+/// <summary>
+/// Autonomous Agent policy and LLM provider configuration
+/// </summary>
+public class AgentPolicy
+{
+    /// <summary>
+    /// Enable autonomous Agent solving mode globally
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Internal URL of the Rust Wasmtime Agent Runner service
+    /// </summary>
+    public string RunnerEndpoint { get; set; } = "http://localhost:8081";
+
+    /// <summary>
+    /// Shared secret for authenticating internal requests between GZCTF and Agent Runner
+    /// </summary>
+    public string RunnerSecret { get; set; } = "gzctf-agent-runner-secret";
+
+    /// <summary>
+    /// OpenAI-compatible LLM API base URL (pre-configured for DeepSeek)
+    /// </summary>
+    public string LlmBaseUrl { get; set; } = "https://api.deepseek.com/v1";
+
+    /// <summary>
+    /// LLM API key (e.g. DeepSeek API key)
+    /// </summary>
+    public string LlmApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Default LLM model name (e.g. deepseek-chat or deepseek-reasoner)
+    /// </summary>
+    public string LlmModel { get; set; } = "deepseek-chat";
+
+    /// <summary>
+    /// Maximum number of Agent runs per team per challenge (0 = unlimited)
+    /// </summary>
+    [Range(0, 1000)]
+    public int MaxRunsPerChallenge { get; set; } = 5;
+
+    /// <summary>
+    /// Maximum concurrent Agent runs per team
+    /// </summary>
+    [Range(1, 20)]
+    public int MaxConcurrentRunsPerTeam { get; set; } = 1;
+
+    /// <summary>
+    /// Maximum LLM turns per Agent run
+    /// </summary>
+    [Range(1, 100)]
+    public int MaxTurns { get; set; } = 20;
+
+    /// <summary>
+    /// Maximum wall-clock timeout per Agent run in seconds
+    /// </summary>
+    [Range(30, 3600)]
+    public int RunTimeoutSeconds { get; set; } = 300;
+
+    /// <summary>
+    /// Maximum number of WASM tools a team can upload
+    /// </summary>
+    [Range(1, 50)]
+    public int MaxWasmToolsPerTeam { get; set; } = 10;
+
+    /// <summary>
+    /// Maximum size of a single uploaded WASM file in bytes (default 5MB)
+    /// </summary>
+    [Range(1024, 50 * 1024 * 1024)]
+    public int MaxWasmFileSizeBytes { get; set; } = 5 * 1024 * 1024;
+
+    /// <summary>
+    /// Default system prompt used when a team has not customized one
+    /// </summary>
+    public string DefaultSystemPrompt { get; set; } =
+        "You are an autonomous CTF solving agent. Inspect the challenge details, start the target container if needed, analyze attachments in /attachments using your WASM tools, exploit the target, and submit the flag using submit_flag.";
+}
+
 public class X25519KeyPair
 {
     /// <summary>

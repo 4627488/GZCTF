@@ -155,6 +155,10 @@ public interface IGameRepository : IRepository
     /// <returns></returns>
     public Task<ScoreboardModel> GetScoreboard(Game game, CancellationToken token = default);
 
+    public Task<ScoreboardModel> GetAgentScoreboard(Game game, CancellationToken token = default);
+
+    public Task<ScoreboardModel?> TryGetAgentScoreboard(int gameId, CancellationToken token = default);
+
     /// <summary>
     /// Try to get scoreboard by game id, return null if not exists
     /// </summary>

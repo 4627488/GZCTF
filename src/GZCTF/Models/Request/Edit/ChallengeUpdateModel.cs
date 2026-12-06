@@ -43,6 +43,11 @@ public class ChallengeUpdateModel
     public bool? IsEnabled { get; set; }
 
     /// <summary>
+    /// Enable autonomous Agent solving mode (creates/enables an Agent-only mirrored challenge)
+    /// </summary>
+    public bool? EnableAgentMode { get; set; }
+
+    /// <summary>
     /// Unified file name
     /// </summary>
     public string? FileName { get; set; }

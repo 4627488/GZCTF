@@ -52,13 +52,20 @@ public class GameChallengeRepository(
 
     public Task<GameChallenge?> GetChallenge(int gameId, int id, CancellationToken token = default)
         => Context.GameChallenges
+            .Include(c => c.AgentMirrorChallenge)
             .Where(c => c.Id == id && c.GameId == gameId).FirstOrDefaultAsync(token);
+
+    public Task<GameChallenge?> GetAgentMirror(int sourceChallengeId, CancellationToken token = default)
+        => Context.GameChallenges
+            .Where(c => c.SourceChallengeId == sourceChallengeId && c.IsAgentOnly)
+            .FirstOrDefaultAsync(token);
 
     public Task LoadFlags(GameChallenge challenge, CancellationToken token = default) =>
         Context.Entry(challenge).Collection(c => c.Flags).LoadAsync(token);
 
     public Task<GameChallenge[]> GetChallenges(int gameId, CancellationToken token = default) =>
         Context.GameChallenges
+            .Include(c => c.AgentMirrorChallenge)
             .Where(c => c.GameId == gameId).OrderBy(c => c.Id).ToArrayAsync(token);
 
     public Task<GameChallenge[]> GetChallengesWithTrafficCapturing(int gameId, CancellationToken token = default) =>
@@ -67,12 +74,13 @@ public class GameChallengeRepository(
 
     public async Task RemoveChallenge(GameChallenge challenge, bool save = true, CancellationToken token = default)
     {
-        await blobRepository.DeleteAttachment(challenge.Attachment, token);
+        if (!challenge.IsAgentOnly)
+            await blobRepository.DeleteAttachment(challenge.Attachment, token);
 
         await LoadFlags(challenge, token);
 
         // only dynamic attachment challenge's flag contexts have attachment
-        if (challenge.Type == ChallengeType.DynamicAttachment)
+        if (!challenge.IsAgentOnly && challenge.Type == ChallengeType.DynamicAttachment)
             foreach (var flag in challenge.Flags)
                 await blobRepository.DeleteAttachment(flag.Attachment, token);
 

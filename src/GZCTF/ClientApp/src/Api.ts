@@ -417,6 +417,25 @@ export interface ConfigEditModel {
   globalConfig?: GlobalConfig | null;
   /** Game policy */
   containerPolicy?: ContainerPolicy | null;
+  /** Autonomous Agent policy */
+  agentPolicy?: AgentPolicy | null;
+}
+
+/** Autonomous Agent policy */
+export interface AgentPolicy {
+  enabled?: boolean;
+  runnerEndpoint?: string;
+  runnerSecret?: string;
+  llmBaseUrl?: string;
+  llmApiKey?: string;
+  llmModel?: string;
+  maxRunsPerChallenge?: number;
+  maxConcurrentRunsPerTeam?: number;
+  maxTurns?: number;
+  runTimeoutSeconds?: number;
+  maxWasmToolsPerTeam?: number;
+  maxWasmFileSizeBytes?: number;
+  defaultSystemPrompt?: string;
 }
 
 /** Account policy */
@@ -1396,6 +1415,12 @@ export interface ChallengeInfoModel {
    * @format uint64
    */
   deadlineUtc?: number | null;
+  /** Whether this challenge is an Agent-only mirror */
+  isAgentOnly?: boolean;
+  /** Whether Agent mode is enabled on this source challenge */
+  enableAgentMode?: boolean;
+  sourceChallengeId?: number | null;
+  agentMirrorChallengeId?: number | null;
 }
 
 /** Challenge update information (Edit) */
@@ -1418,6 +1443,8 @@ export interface ChallengeUpdateModel {
   hints?: string[] | null;
   /** Is the challenge enabled */
   isEnabled?: boolean | null;
+  /** Enable autonomous Agent solving mode */
+  enableAgentMode?: boolean | null;
   /** Unified file name */
   fileName?: string | null;
   /**
@@ -1779,6 +1806,8 @@ export interface ChallengeItem {
    * @format int32
    */
   score: number;
+  /** Whether this challenge is an Agent-only mirror */
+  isAgentOnly?: boolean;
   /** Submission type (unsolved, first blood, second blood, third blood, or others) */
   type: SubmissionType;
   /** Username of the solver */
@@ -1835,6 +1864,8 @@ export interface ChallengeInfo {
    * @format int32
    */
   score: number;
+  /** Whether this challenge is an Agent-only mirror */
+  isAgentOnly?: boolean;
   /**
    * Number of teams that solved the challenge
    * @format int32
@@ -2130,6 +2161,8 @@ export interface ChallengeDetailModel {
   deadline?: number | null;
   /** Score freeze time. Accepted submissions after this moment will no longer award points */
   scoreFreezeTimeUtc?: number | null;
+  /** Whether this challenge can only be solved by an autonomous Agent */
+  isAgentOnly?: boolean;
 }
 
 export interface ClientFlagContext {

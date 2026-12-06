@@ -40,6 +40,11 @@ public interface IGameChallengeRepository : IRepository
     public Task<GameChallenge?> GetChallenge(int gameId, int id, CancellationToken token = default);
 
     /// <summary>
+    /// Get the linked Agent-only mirror challenge for a source challenge, if any
+    /// </summary>
+    public Task<GameChallenge?> GetAgentMirror(int sourceChallengeId, CancellationToken token = default);
+
+    /// <summary>
     /// Load Flags for a challenge, the challenge should be tracked by the DbContext
     /// </summary>
     /// <param name="challenge"></param>

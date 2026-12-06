@@ -742,6 +742,73 @@ public class EditController(
                 new() { Game = game, Type = NoticeType.NewHint, Values = [res.Title] },
                 token);
 
+        // Handle Agent mode mirror creation / toggle / synchronization
+        if (!res.IsAgentOnly)
+        {
+            var mirror = res.AgentMirrorChallenge ?? await challengeRepository.GetAgentMirror(res.Id, token);
+
+            if (model.EnableAgentMode is true)
+            {
+                if (mirror is null)
+                {
+                    mirror = new GameChallenge
+                    {
+                        GameId = res.GameId,
+                        Game = game,
+                        IsAgentOnly = true,
+                        SourceChallengeId = res.Id,
+                        IsEnabled = res.IsEnabled
+                    };
+                    mirror.SyncFromSource(res);
+
+                    // Copy static flags for non-dynamic-container challenges
+                    if (res.Type != ChallengeType.DynamicContainer)
+                    {
+                        await challengeRepository.LoadFlags(res, token);
+                        foreach (var flag in res.Flags)
+                        {
+                            mirror.Flags.Add(new FlagContext
+                            {
+                                Flag = flag.Flag,
+                                Challenge = mirror,
+                                AttachmentId = flag.AttachmentId
+                            });
+                        }
+                    }
+
+                    mirror = await challengeRepository.CreateChallenge(game, mirror, token);
+                    res.AgentMirrorChallenge = mirror;
+                }
+                else
+                {
+                    mirror.SyncFromSource(res);
+                    mirror.IsEnabled = res.IsEnabled;
+                }
+
+                if (mirror.IsEnabled)
+                    await challengeRepository.EnsureInstances(mirror, game, token);
+            }
+            else if (model.EnableAgentMode is false && mirror is not null)
+            {
+                mirror.IsEnabled = false;
+                if (mirror.Type.IsContainer())
+                    await instanceRepository.DestroyAllContainers(mirror, token);
+            }
+            else if (mirror is not null)
+            {
+                // Sync metadata & enabled state when source challenge is updated
+                mirror.SyncFromSource(res);
+                if (model.IsEnabled is { } enabledChanged)
+                {
+                    mirror.IsEnabled = enabledChanged;
+                    if (enabledChanged)
+                        await challengeRepository.EnsureInstances(mirror, game, token);
+                    else if (mirror.Type.IsContainer())
+                        await instanceRepository.DestroyAllContainers(mirror, token);
+                }
+            }
+        }
+
         await challengeRepository.SaveAsync(token);
 
         await transaction.CommitAsync(token);

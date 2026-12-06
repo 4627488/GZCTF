@@ -56,6 +56,26 @@ public class ChallengeInfoModel
     /// </summary>
     public DateTimeOffset? DeadlineUtc { get; set; }
 
+    /// <summary>
+    /// Whether this challenge is an Agent-only mirrored challenge
+    /// </summary>
+    public bool IsAgentOnly { get; set; }
+
+    /// <summary>
+    /// Whether Agent mode is enabled on this source challenge
+    /// </summary>
+    public bool EnableAgentMode { get; set; }
+
+    /// <summary>
+    /// Source challenge ID if this is an Agent-only mirror
+    /// </summary>
+    public int? SourceChallengeId { get; set; }
+
+    /// <summary>
+    /// Linked Agent mirror challenge ID if enabled
+    /// </summary>
+    public int? AgentMirrorChallengeId { get; set; }
+
     internal static ChallengeInfoModel FromChallenge(GameChallenge challenge) =>
         new()
         {
@@ -67,6 +87,10 @@ public class ChallengeInfoModel
             MinScore = (int)Math.Floor(challenge.MinScoreRate * challenge.OriginalScore),
             OriginalScore = challenge.OriginalScore,
             IsEnabled = challenge.IsEnabled,
-            DeadlineUtc = challenge.DeadlineUtc
+            DeadlineUtc = challenge.DeadlineUtc,
+            IsAgentOnly = challenge.IsAgentOnly,
+            EnableAgentMode = challenge.AgentMirrorChallenge?.IsEnabled ?? false,
+            SourceChallengeId = challenge.SourceChallengeId,
+            AgentMirrorChallengeId = challenge.AgentMirrorChallenge?.Id
         };
 }

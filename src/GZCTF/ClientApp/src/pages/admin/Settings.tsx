@@ -12,6 +12,7 @@ import {
   SimpleGrid,
   Stack,
   Switch,
+  Textarea,
   TextInput,
   Title,
   useMantineTheme,
@@ -31,7 +32,7 @@ import { getInputNumber, showErrorMsg } from '@Utils/Shared'
 import { IMAGE_MIME_TYPES } from '@Utils/Shared'
 import { OnceSWRConfig, useCaptchaConfig, useConfig } from '@Hooks/useConfig'
 import { useSyncOnChange } from '@Hooks/useSyncOnChange'
-import api, { AccountPolicy, ConfigEditModel, ContainerPolicy, GlobalConfig } from '@Api'
+import api, { AccountPolicy, AgentPolicy, ConfigEditModel, ContainerPolicy, GlobalConfig } from '@Api'
 import misc from '@Styles/Misc.module.css'
 
 const Configs: FC = () => {
@@ -43,6 +44,7 @@ const Configs: FC = () => {
   const [globalConfig, setGlobalConfig] = useState<GlobalConfig | null | undefined>(configs?.globalConfig)
   const [accountPolicy, setAccountPolicy] = useState<AccountPolicy | null | undefined>(configs?.accountPolicy)
   const [containerPolicy, setContainerPolicy] = useState<ContainerPolicy | null | undefined>(configs?.containerPolicy)
+  const [agentPolicy, setAgentPolicy] = useState<AgentPolicy | null | undefined>(configs?.agentPolicy)
   const [color, setColor] = useState<string | undefined | null>(configs?.globalConfig?.customTheme)
   const [logoFile, setLogoFile] = useState<File | null>(null)
 
@@ -56,6 +58,7 @@ const Configs: FC = () => {
       setContainerPolicy(configs.containerPolicy)
       setGlobalConfig(configs.globalConfig)
       setAccountPolicy(configs.accountPolicy)
+      setAgentPolicy(configs.agentPolicy)
       setColor(configs.globalConfig?.customTheme)
     }
   })
@@ -115,6 +118,7 @@ const Configs: FC = () => {
             },
             accountPolicy,
             containerPolicy,
+            agentPolicy,
           })
           setSaved(false)
           setTimeout(() => {
@@ -390,6 +394,133 @@ const Configs: FC = () => {
               }
             />
           </SimpleGrid>
+        </Stack>
+        <Stack gap="sm">
+          <Title order={2}>自主 Agent 策略与模型配置 (DeepSeek / Runner)</Title>
+          <Divider />
+          <SimpleGrid cols={3} className={misc.alignCenter}>
+            <Switch
+              checked={agentPolicy?.enabled ?? true}
+              disabled={disabled}
+              label={SwitchLabel('启用 Agent 做题模式', '允许队伍在开启 Agent 模式的题目上触发自主做题')}
+              onChange={(e) =>
+                setAgentPolicy({
+                  ...agentPolicy,
+                  enabled: e.currentTarget.checked,
+                })
+              }
+            />
+            <TextInput
+              label="Runner 服务地址"
+              description="Rust Wasmtime Agent Runner 内部 URL"
+              placeholder="http://localhost:8081"
+              disabled={disabled}
+              value={agentPolicy?.runnerEndpoint ?? 'http://localhost:8081'}
+              onChange={(e) => setAgentPolicy({ ...agentPolicy, runnerEndpoint: e.currentTarget.value })}
+            />
+            <TextInput
+              label="Runner 通信密钥"
+              description="X-Runner-Secret 内部鉴权密钥"
+              type="password"
+              disabled={disabled}
+              value={agentPolicy?.runnerSecret ?? ''}
+              onChange={(e) => setAgentPolicy({ ...agentPolicy, runnerSecret: e.currentTarget.value })}
+            />
+            <TextInput
+              label="LLM Base URL (预配 DeepSeek)"
+              description="OpenAI 兼容接口地址"
+              placeholder="https://api.deepseek.com/v1"
+              disabled={disabled}
+              value={agentPolicy?.llmBaseUrl ?? 'https://api.deepseek.com/v1'}
+              onChange={(e) => setAgentPolicy({ ...agentPolicy, llmBaseUrl: e.currentTarget.value })}
+            />
+            <TextInput
+              label="LLM API Key"
+              description="DeepSeek / LLM 平台 API Key"
+              type="password"
+              placeholder="sk-..."
+              disabled={disabled}
+              value={agentPolicy?.llmApiKey ?? ''}
+              onChange={(e) => setAgentPolicy({ ...agentPolicy, llmApiKey: e.currentTarget.value })}
+            />
+            <TextInput
+              label="LLM 模型名称"
+              description="如 deepseek-chat 或 deepseek-reasoner"
+              placeholder="deepseek-chat"
+              disabled={disabled}
+              value={agentPolicy?.llmModel ?? 'deepseek-chat'}
+              onChange={(e) => setAgentPolicy({ ...agentPolicy, llmModel: e.currentTarget.value })}
+            />
+            <NumberInput
+              label="每队每题最大运行次数"
+              description="0 表示不限制"
+              min={0}
+              max={1000}
+              disabled={disabled}
+              value={agentPolicy?.maxRunsPerChallenge ?? 5}
+              onChange={(e) => {
+                const n = getInputNumber(e)
+                if (!isNaN(n)) setAgentPolicy({ ...agentPolicy, maxRunsPerChallenge: n })
+              }}
+            />
+            <NumberInput
+              label="每队最大并发运行数"
+              description="单队同时运行的 Agent 数量上限"
+              min={1}
+              max={20}
+              disabled={disabled}
+              value={agentPolicy?.maxConcurrentRunsPerTeam ?? 1}
+              onChange={(e) => {
+                const n = getInputNumber(e)
+                if (!isNaN(n)) setAgentPolicy({ ...agentPolicy, maxConcurrentRunsPerTeam: n })
+              }}
+            />
+            <NumberInput
+              label="单次最大轮数 (Max Turns)"
+              description="单次运行允许的最大 LLM 交互轮次"
+              min={1}
+              max={100}
+              disabled={disabled}
+              value={agentPolicy?.maxTurns ?? 20}
+              onChange={(e) => {
+                const n = getInputNumber(e)
+                if (!isNaN(n)) setAgentPolicy({ ...agentPolicy, maxTurns: n })
+              }}
+            />
+            <NumberInput
+              label="单次运行超时 (秒)"
+              description="超过该时长自动终止运行"
+              min={30}
+              max={3600}
+              disabled={disabled}
+              value={agentPolicy?.runTimeoutSeconds ?? 300}
+              onChange={(e) => {
+                const n = getInputNumber(e)
+                if (!isNaN(n)) setAgentPolicy({ ...agentPolicy, runTimeoutSeconds: n })
+              }}
+            />
+            <NumberInput
+              label="每队最大 WASM 工具数"
+              description="单个队伍可上传的自定义工具上限"
+              min={1}
+              max={50}
+              disabled={disabled}
+              value={agentPolicy?.maxWasmToolsPerTeam ?? 10}
+              onChange={(e) => {
+                const n = getInputNumber(e)
+                if (!isNaN(n)) setAgentPolicy({ ...agentPolicy, maxWasmToolsPerTeam: n })
+              }}
+            />
+          </SimpleGrid>
+          <Textarea
+            label="默认全局 System Prompt"
+            description="队伍未自定义提示词时使用的默认系统提示词"
+            minRows={3}
+            autosize
+            disabled={disabled}
+            value={agentPolicy?.defaultSystemPrompt ?? ''}
+            onChange={(e) => setAgentPolicy({ ...agentPolicy, defaultSystemPrompt: e.currentTarget.value })}
+          />
         </Stack>
       </Stack>
     </AdminPage>

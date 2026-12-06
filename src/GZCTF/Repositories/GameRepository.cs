@@ -170,6 +170,17 @@ public class GameRepository(
     public Task<ScoreboardModel?> TryGetScoreboard(int gameId, CancellationToken token = default)
         => cacheHelper.GetAsync<ScoreboardModel>(CacheKey.ScoreBoard(gameId), token);
 
+    public Task<ScoreboardModel> GetAgentScoreboard(Game game, CancellationToken token = default)
+        => cacheHelper.GetOrCreateAsync(logger, $"{CacheKey.ScoreBoard(game.Id)}_agent",
+            entry =>
+            {
+                entry.SlidingExpiration = TimeSpan.FromDays(7);
+                return GenScoreboardInternal(game, agentOnly: true, token);
+            }, token: token);
+
+    public Task<ScoreboardModel?> TryGetAgentScoreboard(int gameId, CancellationToken token = default)
+        => cacheHelper.GetAsync<ScoreboardModel>($"{CacheKey.ScoreBoard(gameId)}_agent", token);
+
     public Task<bool> IsGameClosed(int gameId, CancellationToken token = default)
         => Context.Games.AnyAsync(game =>
             game.Id == gameId && game.EndTimeUtc < DateTimeOffset.UtcNow && !game.PracticeMode, token);
@@ -277,7 +288,10 @@ public class GameRepository(
 
     // By xfoxfu & GZTimeWalker @ 2022/04/03
     // Refactored by GZTimeWalker @ 2024/08/31
-    public async Task<ScoreboardModel> GenScoreboard(Game game, CancellationToken token = default)
+    public Task<ScoreboardModel> GenScoreboard(Game game, CancellationToken token = default) =>
+        GenScoreboardInternal(game, agentOnly: false, token);
+
+    private async Task<ScoreboardModel> GenScoreboardInternal(Game game, bool agentOnly, CancellationToken token = default)
     {
         Dictionary<int, ScoreboardItem> items;
         Dictionary<int, ChallengeInfo> challenges;
@@ -340,7 +354,7 @@ public class GameRepository(
             var challengeRecords = await Context.GameChallenges
                 .AsNoTracking()
                 .IgnoreAutoIncludes()
-                .Where(c => c.GameId == game.Id && c.IsEnabled)
+                .Where(c => c.GameId == game.Id && c.IsEnabled && (!agentOnly || c.IsAgentOnly))
                 .OrderBy(c => c.Category)
                 .ThenBy(c => c.Title)
                 .Select(c => new ChallengeRecord
@@ -356,6 +370,7 @@ public class GameRepository(
                         Title = c.Title,
                         Category = c.Category,
                         Score = c.OriginalScore,
+                        IsAgentOnly = c.IsAgentOnly,
                         SolvedCount = 0,
                         DeadlineUtc = c.DeadlineUtc,
                         ScoreFreezeTimeUtc = c.ScoreFreezeTimeUtc,
