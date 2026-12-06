@@ -67,12 +67,63 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
   const [starting, setStarting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const hubRef = useRef<ReturnType<typeof createAgentHubConnection> | null>(null)
+  const hubReadyRef = useRef<Promise<void> | null>(null)
+  const selectedRunIdRef = useRef<string | null>(null)
+  selectedRunIdRef.current = selectedRunId
 
   const scrollToBottom = () => {
-    setTimeout(() => {
-      viewportRef.current?.scrollTo({ top: viewportRef.current.scrollHeight, behavior: 'smooth' })
-    }, 50)
+    requestAnimationFrame(() => {
+      if (viewportRef.current) {
+        viewportRef.current.scrollTop = viewportRef.current.scrollHeight
+      }
+    })
   }
+
+  // Keep a single warm SignalR connection while the panel is mounted so JoinRun is instant (<10ms)
+  useEffect(() => {
+    const conn = createAgentHubConnection()
+    hubRef.current = conn
+
+    conn.on('ReceiveTraceEvent', (evt: AgentTraceEventModel) => {
+      if (evt.agentRunId !== selectedRunIdRef.current) return
+      if (evt.eventType === 'thinking_delta') {
+        setLiveThinking(evt.content)
+      } else if (evt.eventType === 'assistant_delta') {
+        setLiveAssistant(evt.content)
+      } else {
+        if (evt.eventType === 'thinking') setLiveThinking('')
+        if (evt.eventType === 'assistant') setLiveAssistant('')
+        setEvents((prev) => [...prev, evt])
+      }
+      scrollToBottom()
+    })
+
+    conn.on('ReceiveRunStatus', (summary: AgentRunSummaryModel) => {
+      if (summary.id !== selectedRunIdRef.current) return
+      setCurrentRun(summary)
+      setRuns((prev) => prev.map((r) => (r.id === summary.id ? summary : r)))
+      if (summary.status === 'Solved') {
+        showNotification({
+          color: 'teal',
+          title: 'Agent 解题成功！',
+          message: `Agent 在第 ${summary.turns} 轮成功提交 Flag。`,
+          icon: <Icon path={mdiCheckCircleOutline} size={1} />,
+        })
+        onSolved?.()
+      }
+    })
+
+    hubReadyRef.current = conn.start().catch((e) => {
+      console.warn('AgentHub connect failed:', e)
+    })
+
+    return () => {
+      hubRef.current = null
+      hubReadyRef.current = null
+      conn.stop().catch(() => {})
+    }
+  }, [])
 
   const refreshRuns = async (autoSelectLatest = false) => {
     try {
@@ -99,61 +150,31 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
     if (!selectedRunId) return
 
     let active = true
-    const conn = createAgentHubConnection()
+    const runId = selectedRunId
 
-    const init = async () => {
+    const joinAndLoad = async () => {
       try {
-        const detail = await agentApi.getRunDetail(gameId, selectedRunId)
+        // Join SignalR group FIRST (connection is already warm!) so zero live deltas are missed
+        await hubReadyRef.current
+        if (active && hubRef.current) {
+          await hubRef.current.invoke('JoinRun', runId)
+        }
+
+        const detail = await agentApi.getRunDetail(gameId, runId)
         if (!active) return
         setCurrentRun(detail)
-        setEvents(detail.events)
-        setLiveThinking('')
-        setLiveAssistant('')
+        setEvents((prev) => (detail.events.length >= prev.length ? detail.events : prev))
         scrollToBottom()
-
-        conn.on('ReceiveTraceEvent', (evt: AgentTraceEventModel) => {
-          if (!active || evt.agentRunId !== selectedRunId) return
-          if (evt.eventType === 'thinking_delta') {
-            setLiveThinking(evt.content)
-          } else if (evt.eventType === 'assistant_delta') {
-            setLiveAssistant(evt.content)
-          } else {
-            if (evt.eventType === 'thinking') setLiveThinking('')
-            if (evt.eventType === 'assistant') setLiveAssistant('')
-            setEvents((prev) => [...prev, evt])
-          }
-          scrollToBottom()
-        })
-
-        conn.on('ReceiveRunStatus', (summary: AgentRunSummaryModel) => {
-          if (!active || summary.id !== selectedRunId) return
-          setCurrentRun(summary)
-          setRuns((prev) => prev.map((r) => (r.id === summary.id ? summary : r)))
-          if (summary.status === 'Solved') {
-            showNotification({
-              color: 'teal',
-              title: 'Agent 解题成功！',
-              message: `Agent 在第 ${summary.turns} 轮成功提交 Flag。`,
-              icon: <Icon path={mdiCheckCircleOutline} size={1} />,
-            })
-            onSolved?.()
-          }
-        })
-
-        await conn.start()
-        if (active) {
-          await conn.invoke('JoinRun', selectedRunId)
-        }
       } catch (e) {
-        console.warn('AgentHub init failed:', e)
+        console.warn('AgentHub join/load failed:', e)
       }
     }
 
-    init()
+    joinAndLoad()
 
     return () => {
       active = false
-      conn.stop().catch(() => {})
+      hubRef.current?.invoke('LeaveRun', runId).catch(() => {})
     }
   }, [gameId, selectedRunId])
 

@@ -291,7 +291,13 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
             "stream_options": { "include_usage": true }
         });
 
-        // DeepSeek per-team concurrency isolation (ASCII identifier, no PII)
+        // DeepSeek recommended parameters:
+        // - Top-level `reasoning_effort` ("high") for thinking-capable models
+        // - `user_id` for per-team concurrency isolation (ASCII, no PII)
+        // - No deprecated `frequency_penalty` / `presence_penalty`
+        if is_thinking_model {
+            payload["reasoning_effort"] = Value::String("high".to_string());
+        }
         if let Some(uid) = &req.user_id {
             if !uid.is_empty() {
                 payload["user_id"] = Value::String(uid.clone());
@@ -423,8 +429,39 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
         let mut tool_calls_map: HashMap<usize, StreamedToolCall> = HashMap::new();
         let mut finish_reason: Option<String> = None;
         let mut sse_buf = String::new();
-        let mut last_flush = Instant::now();
+        let mut last_thinking_len = 0usize;
+        let mut last_content_len = 0usize;
         let mut stream = resp.bytes_stream();
+
+        // Dedicated ordered async sender for live delta frames so SSE reading is never blocked
+        let (delta_tx, mut delta_rx) = tokio::sync::mpsc::unbounded_channel::<TraceCallbackRequest>();
+        let delta_client = cb_client.clone();
+        let delta_url = format!("{}/api/internal/agent/runs/{}/events", cb_base, run_id);
+        let delta_secret = runner_secret.clone();
+        let delta_task = tokio::spawn(async move {
+            while let Some(mut body) = delta_rx.recv().await {
+                // Coalesce backlogged deltas of the same type to always send the freshest snapshot
+                while let Ok(next) = delta_rx.try_recv() {
+                    if next.event_type == body.event_type {
+                        body = next;
+                    } else {
+                        let _ = delta_client
+                            .post(&delta_url)
+                            .header("X-Runner-Secret", &delta_secret)
+                            .json(&body)
+                            .send()
+                            .await;
+                        body = next;
+                    }
+                }
+                let _ = delta_client
+                    .post(&delta_url)
+                    .header("X-Runner-Secret", &delta_secret)
+                    .json(&body)
+                    .send()
+                    .await;
+            }
+        });
 
         while let Some(chunk_res) = tokio::select! {
             _ = cancel.cancelled() => None,
@@ -507,35 +544,36 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                 }
             }
 
-            // Live non-persisted streaming preview every 250ms
-            if last_flush.elapsed() >= Duration::from_millis(250) {
-                last_flush = Instant::now();
-                if !thinking_acc.is_empty() {
-                    post_event(
-                        seq + 1,
-                        "thinking_delta",
-                        thinking_acc.clone(),
-                        None,
-                        None,
-                        None,
-                        false,
-                    )
-                    .await;
-                }
-                if !content_acc.is_empty() {
-                    post_event(
-                        seq + 2,
-                        "assistant_delta",
-                        content_acc.clone(),
-                        None,
-                        None,
-                        None,
-                        false,
-                    )
-                    .await;
-                }
+            // Immediate 0ms pass-through of every SSE token delta (coalesced automatically by delta_task if in-flight)
+            if thinking_acc.len() > last_thinking_len {
+                last_thinking_len = thinking_acc.len();
+                let _ = delta_tx.send(TraceCallbackRequest {
+                    seq: seq + 1,
+                    event_type: "thinking_delta".to_string(),
+                    content: thinking_acc.clone(),
+                    tool_name: None,
+                    tool_call_id: None,
+                    tool_args_json: None,
+                    persist: false,
+                });
+            }
+            if content_acc.len() > last_content_len {
+                last_content_len = content_acc.len();
+                let _ = delta_tx.send(TraceCallbackRequest {
+                    seq: seq + 2,
+                    event_type: "assistant_delta".to_string(),
+                    content: content_acc.clone(),
+                    tool_name: None,
+                    tool_call_id: None,
+                    tool_args_json: None,
+                    persist: false,
+                });
             }
         }
+
+        // Drain any in-flight delta frames before emitting the persisted final turn events
+        drop(delta_tx);
+        let _ = delta_task.await;
 
         if cancel.is_cancelled() {
             post_status("Cancelled", turns, prompt_tokens, completion_tokens, None).await;
