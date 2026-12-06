@@ -169,6 +169,7 @@ public class GameInstanceRepository(
             UserId = user.Id,
             ChallengeId = gameInstance.ChallengeId,
             GameId = challenge.GameId,
+            IsAgentOnly = challenge.IsAgentOnly,
             Flag = gameInstance.FlagContext?.Flag, // static challenge has no specific flag
             Image = challenge.ContainerImage,
             CPUCount = challenge.CPUCount ?? 1,

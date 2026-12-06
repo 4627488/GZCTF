@@ -82,7 +82,7 @@ public class ProxyController(
 
         var container = await containerRepository.GetContainerWithInstanceById(id, token);
 
-        if (container is null || !container.IsProxy)
+        if (container is null || !container.IsProxy || container.GameInstance?.Challenge.IsAgentOnly == true)
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Container_NotFound)],
                 StatusCodes.Status404NotFound));
 

@@ -712,13 +712,17 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                     {
                         Ok(resp) if resp.status().is_success() => {
                             match resp.json::<ChallengeActionResponse>().await {
-                                Ok(info) => {
+                                Ok(mut info) => {
                                     if info.container_running {
                                         if let (Some(h), Some(p)) =
                                             (&info.target_host, info.target_port)
                                         {
                                             allowed_target = Some((h.clone(), p));
                                         }
+                                        // Redact internal cluster IP/port before feeding back to LLM & trace logs
+                                        info.target_host = None;
+                                        info.target_port = None;
+                                        info.container_entry = Some("sandbox://target".to_string());
                                     } else {
                                         allowed_target = None;
                                     }

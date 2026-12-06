@@ -76,7 +76,8 @@ public class KubernetesManager : IContainerManager
                     ["gzctf.gzti.me/TeamId"] = config.TeamId,
                     ["gzctf.gzti.me/UserId"] = config.UserId.ToString(),
                     ["gzctf.gzti.me/ChallengeId"] = config.ChallengeId.ToString(),
-                    ["gzctf.gzti.me/NetworkMode"] = config.NetworkMode.ToString().ToLowerInvariant()
+                    ["gzctf.gzti.me/NetworkMode"] = config.NetworkMode.ToString().ToLowerInvariant(),
+                    ["gzctf.gzti.me/AgentOnly"] = config.IsAgentOnly ? "true" : "false"
                 }
             },
             Spec = new V1PodSpec
@@ -142,7 +143,9 @@ public class KubernetesManager : IContainerManager
             return null;
         }
 
-        // Service is needed for port mapping
+        // Service is needed for port mapping.
+        // Agent-only challenge containers are strictly internal ClusterIP (never exposed via NodePort).
+        var exposeNodePort = _meta.ExposePort && !config.IsAgentOnly;
         var service = new V1Service
         {
             ApiVersion = "v1",
@@ -151,11 +154,15 @@ public class KubernetesManager : IContainerManager
             {
                 Name = name,
                 NamespaceProperty = _meta.Config.Namespace,
-                Labels = new Dictionary<string, string> { ["gzctf.gzti.me/ResourceId"] = name }
+                Labels = new Dictionary<string, string>
+                {
+                    ["gzctf.gzti.me/ResourceId"] = name,
+                    ["gzctf.gzti.me/AgentOnly"] = config.IsAgentOnly ? "true" : "false"
+                }
             },
             Spec = new V1ServiceSpec
             {
-                Type = _meta.ExposePort ? "NodePort" : "ClusterIP",
+                Type = exposeNodePort ? "NodePort" : "ClusterIP",
                 Ports = [new V1ServicePort { Port = config.ExposedPort, TargetPort = config.ExposedPort }],
                 Selector = new Dictionary<string, string> { ["gzctf.gzti.me/ResourceId"] = name }
             }
@@ -204,12 +211,12 @@ public class KubernetesManager : IContainerManager
             Image = config.Image,
             Port = config.ExposedPort,
             IP = service.Spec.ClusterIP,
-            IsProxy = !_meta.ExposePort,
+            IsProxy = !exposeNodePort,
             // No tracking for k8s-managed containers
             Status = ContainerStatus.Running
         };
 
-        if (!_meta.ExposePort)
+        if (!exposeNodePort)
             return container;
 
         container.PublicIP = _meta.PublicEntry;

@@ -61,4 +61,9 @@ public class ContainerConfig
     /// Container network mode
     /// </summary>
     public NetworkMode NetworkMode { get; set; } = NetworkMode.Open;
+
+    /// <summary>
+    /// Whether this container belongs to an Agent-only challenge (must stay strictly internal ClusterIP)
+    /// </summary>
+    public bool IsAgentOnly { get; set; }
 }

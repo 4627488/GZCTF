@@ -150,3 +150,25 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gzctf-agent-only-challenges
+  namespace: gzctf-challenges
+spec:
+  podSelector:
+    matchLabels:
+      gzctf.gzti.me/AgentOnly: "true"
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: gzctf
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gzctf-agent-runner
+              app.kubernetes.io/instance: gzctf
+

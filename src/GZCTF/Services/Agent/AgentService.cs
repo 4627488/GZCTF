@@ -500,8 +500,9 @@ public class AgentService(
     {
         var container = instance.Container;
         var running = container is { Status: ContainerStatus.Running };
-        var targetHost = running ? (container!.IsProxy ? container.IP : (container.PublicIP ?? container.IP)) : null;
-        var targetPort = running ? (container!.IsProxy ? container.Port : (container.PublicPort ?? container.Port)) : (int?)null;
+        // Always route Agent Runner directly to the internal cluster IP:Port (never public NodePort)
+        var targetHost = running ? container!.IP : null;
+        var targetPort = running ? container!.Port : (int?)null;
 
         return new RunnerChallengeActionResponse
         {
@@ -516,7 +517,7 @@ public class AgentService(
             ContainerRunning = running,
             TargetHost = targetHost,
             TargetPort = targetPort,
-            ContainerEntry = running ? $"{targetHost}:{targetPort}" : null,
+            ContainerEntry = running ? "sandbox://target" : null,
             AttachmentFileName = instance.Attachment?.LocalFile is not null
                 ? (instance.Challenge.FileName ?? instance.Attachment.LocalFile.Name)
                 : null
