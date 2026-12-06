@@ -33,7 +33,7 @@ public partial class GameNotice : FormattableData<NoticeType>
     public Game? Game { get; set; }
 
     internal static GameNotice FromSubmission(Submission submission, SubmissionType type,
-        IStringLocalizer<Program> localizer) =>
+        IStringLocalizer<Program> localizer, string? displayChallengeName = null, bool byAgent = false) =>
         new()
         {
             Type = type switch
@@ -44,6 +44,8 @@ public partial class GameNotice : FormattableData<NoticeType>
                 _ => NoticeType.Normal
             },
             GameId = submission.GameId,
-            Values = [submission.TeamName, submission.ChallengeName]
+            Values = byAgent
+                ? [submission.TeamName, displayChallengeName ?? submission.ChallengeName, "agent"]
+                : [submission.TeamName, displayChallengeName ?? submission.ChallengeName]
         };
 }

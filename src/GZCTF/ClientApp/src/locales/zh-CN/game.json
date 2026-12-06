@@ -166,6 +166,7 @@
   },
   "notice": {
     "blood": "恭喜 {{team}} 获得 [{{chal}}] {{blood}}",
+    "blood_agent": "恭喜 {{team}} 通过 Agent 获得 [{{chal}}] {{blood}}",
     "new_challenge": "题目 [{{title}}] 已开放",
     "new_hint": "题目 [{{title}}] 更新了提示"
   },

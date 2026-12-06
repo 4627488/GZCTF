@@ -55,24 +55,30 @@ const formatNotice = (t: TFunction, notice: GameNotice) => {
       return t('game.notice.new_hint', {
         title: notice.values.at(0),
       })
-    case NoticeType.FirstBlood:
-      return t('game.notice.blood', {
+    case NoticeType.FirstBlood: {
+      const key = notice.values.at(2) === 'agent' ? 'game.notice.blood_agent' : 'game.notice.blood'
+      return t(key, {
         team: notice.values.at(0),
         chal: notice.values.at(1),
         blood: t('challenge.bonus.first_blood'),
       })
-    case NoticeType.SecondBlood:
-      return t('game.notice.blood', {
+    }
+    case NoticeType.SecondBlood: {
+      const key = notice.values.at(2) === 'agent' ? 'game.notice.blood_agent' : 'game.notice.blood'
+      return t(key, {
         team: notice.values.at(0),
         chal: notice.values.at(1),
         blood: t('challenge.bonus.second_blood'),
       })
-    case NoticeType.ThirdBlood:
-      return t('game.notice.blood', {
+    }
+    case NoticeType.ThirdBlood: {
+      const key = notice.values.at(2) === 'agent' ? 'game.notice.blood_agent' : 'game.notice.blood'
+      return t(key, {
         team: notice.values.at(0),
         chal: notice.values.at(1),
         blood: t('challenge.bonus.third_blood'),
       })
+    }
     default:
       return notice.values.at(-1) || ''
   }

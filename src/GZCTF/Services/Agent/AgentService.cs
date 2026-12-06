@@ -25,6 +25,7 @@ public class AgentService(
     IContainerRepository containerRepository,
     ISubmissionRepository submissionRepository,
     IGameEventRepository gameEventRepository,
+    IGameNoticeRepository gameNoticeRepository,
     CacheHelper cacheHelper,
     IHubContext<AgentHub, IAgentClient> agentHub,
     ILogger<AgentService> logger)
@@ -578,6 +579,26 @@ public class AgentService(
         {
             await gameEventRepository.AddEvent(
                 GameEvent.FromSubmission(submission, subType, answerResult, StaticLocalizer), token);
+
+            var submissionFreezeTime = instance.Challenge.ScoreFreezeTimeUtc ?? run.Participation.Game.EndTimeUtc;
+            if (submissionFreezeTime > DateTimeOffset.UtcNow
+                && submissionFreezeTime > submission.SubmitTimeUtc
+                && subType is SubmissionType.FirstBlood or SubmissionType.SecondBlood or SubmissionType.ThirdBlood)
+            {
+                string? displayTitle = null;
+                if (instance.Challenge.SourceChallengeId is int srcId)
+                {
+                    displayTitle = await dbContext.GameChallenges.AsNoTracking()
+                        .Where(c => c.Id == srcId)
+                        .Select(c => c.Title)
+                        .FirstOrDefaultAsync(token);
+                }
+
+                await gameNoticeRepository.AddNotice(
+                    GameNotice.FromSubmission(submission, subType, StaticLocalizer, displayTitle, byAgent: true),
+                    token);
+            }
+
             await cacheHelper.FlushScoreboardCache(submission.GameId, token);
 
             return new()

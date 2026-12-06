@@ -284,7 +284,15 @@ public class GameInstanceRepository(
 
             var challenge = await Context.GameChallenges
                 .AsNoTracking()
-                .Select(c => new { c.Id, c.Type, c.DisableBloodBonus, c.DeadlineUtc, c.ScoreFreezeTimeUtc })
+                .Select(c => new
+                {
+                    c.Id,
+                    c.Type,
+                    c.DisableBloodBonus,
+                    c.DeadlineUtc,
+                    c.ScoreFreezeTimeUtc,
+                    c.SourceChallengeId
+                })
                 .SingleAsync(c => c.Id == submission.ChallengeId, token);
 
             if (instance.FlagContext is null && challenge.Type.IsStatic())
@@ -310,13 +318,17 @@ public class GameInstanceRepository(
                 return new(SubmissionType.Unaccepted, updateSub.Status);
             }
 
-            // Acquire a PostgresSQL advisory lock to prevent race conditions:
-            // This lock ensures that only one concurrent submission for the same participation/challenge pair
-            // can proceed past this point, preventing duplicate FirstSolve entries if multiple submissions
-            // are processed at the same time. Without this, two submissions could both pass the check and
-            // insert duplicate records.
-            await Context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock({0}, {1})",
-                [updateSub.ParticipationId, updateSub.ChallengeId],
+            // Group source challenge + its Agent mirror into one logical blood pool
+            var logicalChallengeId = challenge.SourceChallengeId ?? challenge.Id;
+            var groupChallengeIds = await Context.GameChallenges.AsNoTracking()
+                .Where(c => c.Id == logicalChallengeId || c.SourceChallengeId == logicalChallengeId)
+                .Select(c => c.Id)
+                .ToArrayAsync(token);
+
+            // Acquire a PostgreSQL advisory lock on the logical challenge to serialize concurrent solves
+            // across manual & Agent modes, preventing duplicate FirstSolve entries and blood race conditions.
+            await Context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(0, {0})",
+                [logicalChallengeId],
                 cancellationToken: token);
 
             var alreadySolved = await Context.FirstSolves
@@ -353,7 +365,14 @@ public class GameInstanceRepository(
 
             var freezeTime = challenge.ScoreFreezeTimeUtc ?? time.EndTimeUtc;
             var isFrozen = updateSub.SubmitTimeUtc >= freezeTime;
+
+            // A team that already solved this logical challenge (manual or Agent) cannot claim a second blood
+            var teamAlreadySolvedGroup = await Context.FirstSolves.AsNoTracking()
+                .AnyAsync(fs => fs.ParticipationId == submission.ParticipationId &&
+                                groupChallengeIds.Contains(fs.ChallengeId), token);
+
             var hasBloodPermission = withinGameWindow && withinDeadline && !isFrozen && !challenge.DisableBloodBonus &&
+                                     !teamAlreadySolvedGroup &&
                                      HasPermission(participation.Division, GamePermission.GetBlood,
                                          submission.ChallengeId);
 
@@ -361,8 +380,8 @@ public class GameInstanceRepository(
             if (hasBloodPermission)
             {
                 var scoringEnd = freezeTime < time.EndTimeUtc ? freezeTime : time.EndTimeUtc;
-                var bloodEligibleCount = await CountBloodEligibleSolves(submission.ChallengeId, time.StartTimeUtc,
-                    scoringEnd, challenge.DeadlineUtc, token);
+                var bloodEligibleCount = await CountBloodEligibleSolves(groupChallengeIds, logicalChallengeId,
+                    time.StartTimeUtc, scoringEnd, challenge.DeadlineUtc, token);
 
                 submissionType = bloodEligibleCount switch
                 {
@@ -394,14 +413,14 @@ public class GameInstanceRepository(
         }
     }
 
-    private Task<int> CountBloodEligibleSolves(int challengeId, DateTimeOffset start, DateTimeOffset end,
-        DateTimeOffset? deadline, CancellationToken token)
+    private Task<int> CountBloodEligibleSolves(int[] groupChallengeIds, int logicalChallengeId,
+        DateTimeOffset start, DateTimeOffset end, DateTimeOffset? deadline, CancellationToken token)
     {
-        // First, get blood-eligible participation IDs for the challenge
+        // First, get blood-eligible participation IDs for the logical challenge
         var eligibleParticipationIds =
             from participation in Context.Participations.AsNoTracking()
             join config in Context.Set<DivisionChallengeConfig>().AsNoTracking()
-                    .Where(c => c.ChallengeId == challengeId)
+                    .Where(c => c.ChallengeId == logicalChallengeId)
                 on participation.DivisionId equals config.DivisionId into configJoin
             from cfg in configJoin.DefaultIfEmpty()
             join division in Context.Divisions.AsNoTracking()
@@ -413,18 +432,17 @@ public class GameInstanceRepository(
                       : div == null || div.DefaultPermissions.HasFlag(GamePermission.GetBlood))
             select participation.Id;
 
-        // Now, count FirstSolves for the challenge with eligible participations and time window
+        // Count distinct blood-eligible teams across the logical challenge group (manual + Agent mirror)
         return (
             from fs in Context.FirstSolves.AsNoTracking()
             join submission in Context.Submissions.AsNoTracking() on fs.SubmissionId equals submission.Id
-            where fs.ChallengeId == challengeId
+            where groupChallengeIds.Contains(fs.ChallengeId)
                   && eligibleParticipationIds.Contains(fs.ParticipationId)
                   && submission.SubmitTimeUtc >= start
                   && submission.SubmitTimeUtc < end
                   && (deadline == null || submission.SubmitTimeUtc <= deadline.Value)
-            orderby submission.SubmitTimeUtc
             select fs.ParticipationId
-        ).Take(4).CountAsync(token);
+        ).Distinct().Take(4).CountAsync(token);
     }
 
     private static bool HasPermission(Division? division, GamePermission permission, int challengeId)

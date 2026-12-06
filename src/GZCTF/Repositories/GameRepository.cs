@@ -478,6 +478,9 @@ public class GameRepository(
             game.BloodBonus.ThirdBloodFactor
         ];
 
+        // Shared blood pool per logical challenge (source challenge + its Agent mirror)
+        var logicalBloodTeams = new Dictionary<int, HashSet<int>>();
+
         foreach (var solve in solves.OrderBy(s => s.SubmitTimeUtc))
         {
             // skip if the team is not in the scoreboard
@@ -498,10 +501,18 @@ public class GameRepository(
                 Score = 0
             };
 
-            // 5.1. generate bloods
-            if (solve.BloodEligible && challenge is { DisableBloodBonus: false, Bloods.Count: < 3 })
+            // 5.1. generate unified bloods across manual + Agent mirror (distinct team per logical challenge)
+            var logicalId = challenge.SourceChallengeId ?? challenge.Id;
+            if (!logicalBloodTeams.TryGetValue(logicalId, out var bloodTeams))
             {
-                item.Type = challenge.Bloods.Count switch
+                bloodTeams = [];
+                logicalBloodTeams[logicalId] = bloodTeams;
+            }
+
+            if (solve.BloodEligible && !challenge.DisableBloodBonus && bloodTeams.Count < 3 &&
+                bloodTeams.Add(solve.ParticipantId))
+            {
+                item.Type = (bloodTeams.Count - 1) switch
                 {
                     0 => SubmissionType.FirstBlood,
                     1 => SubmissionType.SecondBlood,
