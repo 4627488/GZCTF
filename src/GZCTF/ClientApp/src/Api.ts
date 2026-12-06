@@ -429,6 +429,7 @@ export interface AgentPolicy {
   llmBaseUrl?: string;
   llmApiKey?: string;
   llmModel?: string;
+  llmReasoningEffort?: string;
   maxRunsPerChallenge?: number;
   maxConcurrentRunsPerTeam?: number;
   maxTurns?: number;

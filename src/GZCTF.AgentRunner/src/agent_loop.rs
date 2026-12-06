@@ -292,11 +292,16 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
         });
 
         // DeepSeek recommended parameters:
-        // - Top-level `reasoning_effort` ("high") for thinking-capable models
+        // - Top-level `reasoning_effort` ("none", "low", "high", "max") for thinking-capable models
         // - `user_id` for per-team concurrency isolation (ASCII, no PII)
         // - No deprecated `frequency_penalty` / `presence_penalty`
         if is_thinking_model {
-            payload["reasoning_effort"] = Value::String("high".to_string());
+            let effort = req
+                .llm_reasoning_effort
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("low");
+            payload["reasoning_effort"] = Value::String(effort.to_string());
         }
         if let Some(uid) = &req.user_id {
             if !uid.is_empty() {
@@ -433,17 +438,18 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
         let mut last_content_len = 0usize;
         let mut stream = resp.bytes_stream();
 
-        // Dedicated ordered async sender for live delta frames so SSE reading is never blocked
+        // Dedicated ordered async sender for live incremental chunks (merges backlogged chunks of the same type)
         let (delta_tx, mut delta_rx) = tokio::sync::mpsc::unbounded_channel::<TraceCallbackRequest>();
         let delta_client = cb_client.clone();
         let delta_url = format!("{}/api/internal/agent/runs/{}/events", cb_base, run_id);
         let delta_secret = runner_secret.clone();
         let delta_task = tokio::spawn(async move {
             while let Some(mut body) = delta_rx.recv().await {
-                // Coalesce backlogged deltas of the same type to always send the freshest snapshot
+                // Lightweight 40ms frame coalescing: concatenate incremental chunks without blocking SSE
+                tokio::time::sleep(Duration::from_millis(40)).await;
                 while let Ok(next) = delta_rx.try_recv() {
                     if next.event_type == body.event_type {
-                        body = next;
+                        body.content.push_str(&next.content);
                     } else {
                         let _ = delta_client
                             .post(&delta_url)
@@ -544,13 +550,14 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                 }
             }
 
-            // Immediate 0ms pass-through of every SSE token delta (coalesced automatically by delta_task if in-flight)
+            // Pure incremental chunk pass-through (only sends newly arrived characters, coalesced every ~40ms)
             if thinking_acc.len() > last_thinking_len {
+                let chunk = thinking_acc[last_thinking_len..].to_string();
                 last_thinking_len = thinking_acc.len();
                 let _ = delta_tx.send(TraceCallbackRequest {
                     seq: seq + 1,
-                    event_type: "thinking_delta".to_string(),
-                    content: thinking_acc.clone(),
+                    event_type: "thinking_chunk".to_string(),
+                    content: chunk,
                     tool_name: None,
                     tool_call_id: None,
                     tool_args_json: None,
@@ -558,11 +565,12 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                 });
             }
             if content_acc.len() > last_content_len {
+                let chunk = content_acc[last_content_len..].to_string();
                 last_content_len = content_acc.len();
                 let _ = delta_tx.send(TraceCallbackRequest {
                     seq: seq + 2,
-                    event_type: "assistant_delta".to_string(),
-                    content: content_acc.clone(),
+                    event_type: "assistant_chunk".to_string(),
+                    content: chunk,
                     tool_name: None,
                     tool_call_id: None,
                     tool_args_json: None,

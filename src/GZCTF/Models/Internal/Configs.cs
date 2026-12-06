@@ -137,6 +137,11 @@ public class AgentPolicy
     public string LlmModel { get; set; } = "deepseek-flash";
 
     /// <summary>
+    /// DeepSeek Thinking Mode reasoning effort ("none", "low", "high", "max")
+    /// </summary>
+    public string LlmReasoningEffort { get; set; } = "low";
+
+    /// <summary>
     /// Maximum number of Agent runs per team per challenge (0 = unlimited)
     /// </summary>
     [Range(0, 1000)]

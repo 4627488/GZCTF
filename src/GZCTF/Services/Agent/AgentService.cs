@@ -306,6 +306,7 @@ public class AgentService(
             LlmBaseUrl = p.LlmBaseUrl,
             LlmApiKey = p.LlmApiKey,
             LlmModel = p.LlmModel,
+            LlmReasoningEffort = p.LlmReasoningEffort,
             SystemPrompt = systemPrompt,
             MaxTurns = p.MaxTurns,
             TimeoutSeconds = p.RunTimeoutSeconds,

@@ -27,6 +27,8 @@ pub struct StartRunRequest {
     pub llm_base_url: String,
     pub llm_api_key: String,
     pub llm_model: String,
+    #[serde(default)]
+    pub llm_reasoning_effort: Option<String>,
     pub system_prompt: String,
     pub max_turns: u32,
     pub timeout_seconds: u64,

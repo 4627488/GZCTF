@@ -87,7 +87,11 @@ export const AgentRunPanel: FC<AgentRunPanelProps> = ({ gameId, challengeId, onS
 
     conn.on('ReceiveTraceEvent', (evt: AgentTraceEventModel) => {
       if (evt.agentRunId !== selectedRunIdRef.current) return
-      if (evt.eventType === 'thinking_delta') {
+      if (evt.eventType === 'thinking_chunk') {
+        setLiveThinking((prev) => prev + evt.content)
+      } else if (evt.eventType === 'assistant_chunk') {
+        setLiveAssistant((prev) => prev + evt.content)
+      } else if (evt.eventType === 'thinking_delta') {
         setLiveThinking(evt.content)
       } else if (evt.eventType === 'assistant_delta') {
         setLiveAssistant(evt.content)

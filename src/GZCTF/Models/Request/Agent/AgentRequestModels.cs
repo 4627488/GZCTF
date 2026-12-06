@@ -166,6 +166,9 @@ public class RunnerStartRunRequest
     [JsonPropertyName("llm_model")]
     public string LlmModel { get; set; } = string.Empty;
 
+    [JsonPropertyName("llm_reasoning_effort")]
+    public string? LlmReasoningEffort { get; set; }
+
     [JsonPropertyName("system_prompt")]
     public string SystemPrompt { get; set; } = string.Empty;
 

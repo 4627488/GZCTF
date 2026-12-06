@@ -9,6 +9,7 @@ import {
   Text,
   InputBase,
   NumberInput,
+  Select,
   SimpleGrid,
   Stack,
   Switch,
@@ -450,6 +451,19 @@ const Configs: FC = () => {
               disabled={disabled}
               value={agentPolicy?.llmModel ?? 'deepseek-flash'}
               onChange={(e) => setAgentPolicy({ ...agentPolicy, llmModel: e.currentTarget.value })}
+            />
+            <Select
+              label="思考强度 (Reasoning Effort)"
+              description="DeepSeek Thinking Mode 推理深度"
+              disabled={disabled}
+              value={agentPolicy?.llmReasoningEffort ?? 'low'}
+              onChange={(v) => setAgentPolicy({ ...agentPolicy, llmReasoningEffort: v ?? 'low' })}
+              data={[
+                { value: 'none', label: 'none（关闭思考，最快）' },
+                { value: 'low', label: 'low（轻量思考，推荐）' },
+                { value: 'high', label: 'high（深度思考）' },
+                { value: 'max', label: 'max（极限思考）' },
+              ]}
             />
             <NumberInput
               label="每队每题最大运行次数"
