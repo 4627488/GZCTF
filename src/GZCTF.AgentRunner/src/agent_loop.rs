@@ -280,13 +280,30 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
             .await;
             return;
         }
+        if req.max_total_tokens > 0 && (prompt_tokens + completion_tokens) >= req.max_total_tokens {
+            let msg = format!(
+                "Token limit exceeded ({} / {} tokens).",
+                prompt_tokens + completion_tokens,
+                req.max_total_tokens
+            );
+            seq += 1;
+            post_event(seq, "error", msg.clone(), None, None, None, true).await;
+            post_status("Failed", turns, prompt_tokens, completion_tokens, Some(msg)).await;
+            return;
+        }
 
         turns = turn as i32;
+        let max_completion_tokens = if req.max_total_tokens > 0 {
+            let rem = (req.max_total_tokens - (prompt_tokens + completion_tokens)).max(256);
+            rem.min(8192)
+        } else {
+            8192
+        };
         let mut payload = json!({
             "model": req.llm_model,
             "messages": messages,
             "tools": openai_tools,
-            "max_tokens": 8192,
+            "max_tokens": max_completion_tokens,
             "stream": true,
             "stream_options": { "include_usage": true }
         });
@@ -804,6 +821,12 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                         let target = allowed_target.clone();
                         let rt_handle = tokio::runtime::Handle::current();
 
+                        let wasm_fuel_limit = if req.wasm_fuel_millions > 0 {
+                            (req.wasm_fuel_millions as u64).saturating_mul(1_000_000)
+                        } else {
+                            0
+                        };
+
                         let exec = tokio::time::timeout(
                             Duration::from_secs(20),
                             tokio::task::spawn_blocking(move || {
@@ -813,6 +836,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                                     att_dir.as_deref(),
                                     target,
                                     rt_handle,
+                                    wasm_fuel_limit,
                                 )
                             }),
                         )

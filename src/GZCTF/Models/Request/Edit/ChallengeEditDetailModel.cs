@@ -181,6 +181,16 @@ public class ChallengeEditDetailModel
     /// </summary>
     public int? AgentMirrorChallengeId { get; set; }
 
+    /// <summary>
+    /// Maximum total LLM tokens (prompt + completion) per Agent run for this challenge (0 = unlimited)
+    /// </summary>
+    public int AgentMaxTotalTokens { get; set; }
+
+    /// <summary>
+    /// Maximum Wasmtime fuel per tool invocation in millions (0 = default 500M)
+    /// </summary>
+    public int AgentWasmFuelMillions { get; set; }
+
     internal static ChallengeEditDetailModel FromChallenge(GameChallenge chal) =>
         new()
         {
@@ -208,6 +218,8 @@ public class ChallengeEditDetailModel
             EnableAgentMode = chal.AgentMirrorChallenge?.IsEnabled ?? false,
             SourceChallengeId = chal.SourceChallengeId,
             AgentMirrorChallengeId = chal.AgentMirrorChallenge?.Id,
+            AgentMaxTotalTokens = chal.AgentMaxTotalTokens,
+            AgentWasmFuelMillions = chal.AgentWasmFuelMillions,
             FileName = chal.FileName,
             Attachment = chal.Attachment,
             SubmissionLimit = chal.SubmissionLimit,

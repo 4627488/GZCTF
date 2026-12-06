@@ -80,6 +80,8 @@ public class GameChallenge : Challenge
         FileName = model.FileName ?? FileName;
         DisableBloodBonus = model.DisableBloodBonus ?? DisableBloodBonus;
         SubmissionLimit = model.SubmissionLimit ?? SubmissionLimit;
+        AgentMaxTotalTokens = model.AgentMaxTotalTokens ?? AgentMaxTotalTokens;
+        AgentWasmFuelMillions = model.AgentWasmFuelMillions ?? AgentWasmFuelMillions;
 
         // isEnabled should be updated alone
         IsEnabled = model.IsEnabled ?? IsEnabled;
@@ -107,6 +109,16 @@ public class GameChallenge : Challenge
     public bool IsAgentOnly { get; set; }
 
     /// <summary>
+    /// Maximum total LLM tokens (prompt + completion) per Agent run for this challenge (0 = unlimited)
+    /// </summary>
+    public int AgentMaxTotalTokens { get; set; }
+
+    /// <summary>
+    /// Maximum Wasmtime fuel per tool invocation in millions (0 = default 500M)
+    /// </summary>
+    public int AgentWasmFuelMillions { get; set; }
+
+    /// <summary>
     /// Source challenge ID when this challenge is an Agent-only mirror
     /// </summary>
     public int? SourceChallengeId { get; set; }
@@ -130,6 +142,8 @@ public class GameChallenge : Challenge
         Hints = source.Hints is null ? null : [.. source.Hints];
         DeadlineUtc = source.DeadlineUtc;
         SubmissionLimit = source.SubmissionLimit;
+        AgentMaxTotalTokens = source.AgentMaxTotalTokens;
+        AgentWasmFuelMillions = source.AgentWasmFuelMillions;
         ContainerImage = source.ContainerImage;
         MemoryLimit = source.MemoryLimit;
         StorageLimit = source.StorageLimit;

@@ -32,6 +32,10 @@ pub struct StartRunRequest {
     pub system_prompt: String,
     pub max_turns: u32,
     pub timeout_seconds: u64,
+    #[serde(default)]
+    pub max_total_tokens: i32,
+    #[serde(default)]
+    pub wasm_fuel_millions: u32,
     pub has_attachment: bool,
     pub attachment_file_name: Option<String>,
     pub attachment_url: Option<String>,

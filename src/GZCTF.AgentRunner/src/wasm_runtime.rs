@@ -376,6 +376,7 @@ pub fn invoke_wasm(
     attachments_dir: Option<&Path>,
     allowed_target: Option<(String, u16)>,
     rt_handle: tokio::runtime::Handle,
+    fuel_limit: u64,
 ) -> Result<String> {
     let engine = create_engine()?;
     let module = Module::new(&engine, wasm_bytes).context("Failed to compile WASM module")?;
@@ -401,7 +402,7 @@ pub fn invoke_wasm(
         },
     );
     store.limiter(|s| &mut s.limits);
-    store.set_fuel(INVOKE_FUEL)?;
+    store.set_fuel(if fuel_limit > 0 { fuel_limit } else { INVOKE_FUEL })?;
 
     let mut linker: Linker<WasmState> = Linker::new(&engine);
     preview1::add_to_linker_sync(&mut linker, |s| &mut s.wasi)?;

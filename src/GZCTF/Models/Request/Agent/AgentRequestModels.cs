@@ -195,6 +195,12 @@ public class RunnerStartRunRequest
     [JsonPropertyName("timeout_seconds")]
     public int TimeoutSeconds { get; set; }
 
+    [JsonPropertyName("max_total_tokens")]
+    public int MaxTotalTokens { get; set; }
+
+    [JsonPropertyName("wasm_fuel_millions")]
+    public int WasmFuelMillions { get; set; }
+
     [JsonPropertyName("has_attachment")]
     public bool HasAttachment { get; set; }
 

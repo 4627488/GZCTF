@@ -299,6 +299,21 @@ public class AgentService(
         var attachment = instance.Attachment;
         var hasLocalAttachment = attachment is { Type: FileType.Local, LocalFile: not null };
 
+        var maxTotalTokens = challenge.AgentMaxTotalTokens;
+        var wasmFuelMillions = challenge.AgentWasmFuelMillions;
+        if ((maxTotalTokens <= 0 || wasmFuelMillions <= 0) && challenge.SourceChallengeId is int srcChalId)
+        {
+            var srcLimits = await dbContext.GameChallenges.AsNoTracking()
+                .Where(c => c.Id == srcChalId)
+                .Select(c => new { c.AgentMaxTotalTokens, c.AgentWasmFuelMillions })
+                .FirstOrDefaultAsync(token);
+            if (srcLimits is not null)
+            {
+                if (maxTotalTokens <= 0) maxTotalTokens = srcLimits.AgentMaxTotalTokens;
+                if (wasmFuelMillions <= 0) wasmFuelMillions = srcLimits.AgentWasmFuelMillions;
+            }
+        }
+
         var request = new RunnerStartRunRequest
         {
             RunId = run.Id,
@@ -311,6 +326,8 @@ public class AgentService(
             SystemPrompt = systemPrompt,
             MaxTurns = p.MaxTurns,
             TimeoutSeconds = p.RunTimeoutSeconds,
+            MaxTotalTokens = maxTotalTokens,
+            WasmFuelMillions = wasmFuelMillions,
             HasAttachment = hasLocalAttachment,
             AttachmentFileName = hasLocalAttachment ? (challenge.FileName ?? attachment!.LocalFile!.Name) : null,
             AttachmentUrl = hasLocalAttachment ? $"{callbackBase}/api/internal/agent/runs/{run.Id}/attachment" : null,

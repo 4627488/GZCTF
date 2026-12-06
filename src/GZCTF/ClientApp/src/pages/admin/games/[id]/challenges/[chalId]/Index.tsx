@@ -569,6 +569,38 @@ const GameChallengeEdit: FC = () => {
             />
           </Grid.Col>
         </Grid>
+        <Group grow align="flex-start">
+          <NumberInput
+            label="Agent 单次 Token 上限"
+            description="单次 Agent 运行累计 Prompt + Completion Token 上限（0 表示不限）"
+            placeholder="0（不限）"
+            min={0}
+            max={10000000}
+            step={10000}
+            disabled={disabled}
+            value={challengeInfo?.agentMaxTotalTokens ?? 0}
+            onChange={(e) => {
+              const number = getInputNumber(e)
+              if (isNaN(number)) return
+              setChallengeInfo({ ...challengeInfo, agentMaxTotalTokens: number })
+            }}
+          />
+          <NumberInput
+            label="Agent WASM 计算量上限（百万 Fuel）"
+            description="单次 WASM 工具调用的 Wasmtime Fuel 上限，单位百万（0 表示默认 500M）"
+            placeholder="0（默认 500M）"
+            min={0}
+            max={100000}
+            step={100}
+            disabled={disabled}
+            value={challengeInfo?.agentWasmFuelMillions ?? 0}
+            onChange={(e) => {
+              const number = getInputNumber(e)
+              if (isNaN(number)) return
+              setChallengeInfo({ ...challengeInfo, agentWasmFuelMillions: number })
+            }}
+          />
+        </Group>
         {type === ChallengeType.DynamicAttachment && (
           <TextInput
             label={t('admin.content.games.challenges.attachment_name.label')}

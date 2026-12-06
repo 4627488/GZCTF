@@ -48,6 +48,20 @@ public class ChallengeUpdateModel
     public bool? EnableAgentMode { get; set; }
 
     /// <summary>
+    /// Maximum total LLM tokens (prompt + completion) per Agent run for this challenge (0 = unlimited)
+    /// </summary>
+    [Range(0, 10_000_000, ErrorMessageResourceName = nameof(Resources.Program.Model_OutOfRange),
+        ErrorMessageResourceType = typeof(Resources.Program))]
+    public int? AgentMaxTotalTokens { get; set; }
+
+    /// <summary>
+    /// Maximum Wasmtime fuel per tool invocation in millions (0 = default 500M)
+    /// </summary>
+    [Range(0, 100_000, ErrorMessageResourceName = nameof(Resources.Program.Model_OutOfRange),
+        ErrorMessageResourceType = typeof(Resources.Program))]
+    public int? AgentWasmFuelMillions { get; set; }
+
+    /// <summary>
     /// Unified file name
     /// </summary>
     public string? FileName { get; set; }

@@ -1423,6 +1423,10 @@ export interface ChallengeInfoModel {
   /** Whether Agent mode is enabled on this source challenge */
   enableAgentMode?: boolean;
   agentMirrorChallengeId?: number | null;
+  /** Maximum total LLM tokens per Agent run (0 = unlimited) */
+  agentMaxTotalTokens?: number;
+  /** Maximum Wasmtime fuel per tool call in millions (0 = default 500M) */
+  agentWasmFuelMillions?: number;
 }
 
 /** Challenge update information (Edit) */
@@ -1447,6 +1451,10 @@ export interface ChallengeUpdateModel {
   isEnabled?: boolean | null;
   /** Enable autonomous Agent solving mode */
   enableAgentMode?: boolean | null;
+  /** Maximum total LLM tokens per Agent run (0 = unlimited) */
+  agentMaxTotalTokens?: number | null;
+  /** Maximum Wasmtime fuel per tool call in millions (0 = default 500M) */
+  agentWasmFuelMillions?: number | null;
   /** Unified file name */
   fileName?: string | null;
   /**
