@@ -1,4 +1,5 @@
 ﻿using GZCTF.Models.Request.Admin;
+using GZCTF.Models.Request.Game;
 
 namespace GZCTF.Repositories.Interface;
 
@@ -7,10 +8,10 @@ public interface IParticipationRepository : IRepository
     /// <summary>
     /// Get the count of participants in a game
     /// </summary>
-    /// <param name="game"></param>
+    /// <param name="gameId"></param>
     /// <param name="token"></param>
     /// <returns></returns>
-    public Task<int> GetParticipationCount(Game game, CancellationToken token = default);
+    public Task<int> GetParticipationCount(int gameId, CancellationToken token = default);
 
     /// <summary>
     /// List all participations in a game
@@ -29,12 +30,21 @@ public interface IParticipationRepository : IRepository
     public Task<Participation[]> GetParticipationsByIds(IEnumerable<int> ids, CancellationToken token = default);
 
     /// <summary>
+    /// Get teams for a user in a specific game, in which some participations may exist
+    /// </summary>
+    /// <param name="game"></param>
+    /// <param name="user"></param>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    public Task<JoinedTeam[]> GetJoinedTeams(Game game, UserInfo user, CancellationToken token = default);
+
+    /// <summary>
     /// Get write-up information for all participations in a game
     /// </summary>
     /// <param name="game"></param>
     /// <param name="token"></param>
     /// <returns></returns>
-    public Task<WriteupInfoModel[]> GetWriteups(Game game, CancellationToken token = default);
+    public Task<WriteupInfoModel> GetWriteups(Game game, CancellationToken token = default);
 
     /// <summary>
     /// Make sure that the instances for a participation are created
@@ -83,11 +93,11 @@ public interface IParticipationRepository : IRepository
     /// <summary>
     /// Get the participation object and its corresponding challenge list
     /// </summary>
-    /// <param name="user"></param>
-    /// <param name="game"></param>
+    /// <param name="userId"></param>
+    /// <param name="gameId"></param>
     /// <param name="token"></param>
     /// <returns></returns>
-    public Task<Participation?> GetParticipation(UserInfo user, Game game, CancellationToken token = default);
+    public Task<Participation?> GetParticipation(Guid userId, int gameId, CancellationToken token = default);
 
     /// <summary>
     /// Get the participation object for a specific team in a specific game
@@ -116,12 +126,22 @@ public interface IParticipationRepository : IRepository
     public Task RemoveParticipation(Participation part, bool save = true, CancellationToken token = default);
 
     /// <summary>
-    /// Update participation information
+    /// Update participation
     /// </summary>
     /// <param name="part"></param>
     /// <param name="model"></param>
     /// <param name="token"></param>
     /// <returns></returns>
     public Task UpdateParticipation(Participation part, ParticipationEditModel model,
+        CancellationToken token = default);
+
+    /// <summary>
+    /// Update participation status
+    /// </summary>
+    /// <param name="part"></param>
+    /// <param name="status"></param>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    public Task UpdateParticipationStatus(Participation part, ParticipationStatus status,
         CancellationToken token = default);
 }

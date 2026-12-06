@@ -1,7 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
-using FluentStorage;
 using Microsoft.EntityFrameworkCore;
 
 namespace GZCTF.Models.Data;
@@ -10,11 +9,18 @@ namespace GZCTF.Models.Data;
 [Index(nameof(ExerciseInstanceId))]
 public class Container
 {
+    /// <summary>
+    /// Container GUID
+    /// </summary>
+    /// <remarks>
+    /// Used as the unique identifier for the container instance,
+    /// corresponding to the database primary key
+    /// </remarks>
     [Key]
     public Guid Id { get; set; }
 
     /// <summary>
-    /// Image name
+    /// The Image used to create the container
     /// </summary>
     [Required]
     public string Image { get; set; } = string.Empty;
@@ -22,6 +28,10 @@ public class Container
     /// <summary>
     /// Container ID
     /// </summary>
+    /// <remarks>
+    /// The container ID returned by the container management system (e.g., Docker),
+    /// used for managing the container instance
+    /// </remarks>
     [Required]
     public string ContainerId { get; set; } = string.Empty;
 
@@ -41,7 +51,8 @@ public class Container
     /// Expected container stop time
     /// </summary>
     /// <remarks>
-    /// Set to 2 hours to avoid immediate destruction after creation, actual destruction time is determined by the container manager
+    /// Set to 2 hours to avoid immediate destruction after creation,
+    /// actual destruction time is determined by the container manager
     /// </remarks>
     [Required]
     public DateTimeOffset ExpectStopAt { get; set; } = DateTimeOffset.UtcNow + TimeSpan.FromHours(2);
@@ -87,20 +98,16 @@ public class Container
     public bool EnableTrafficCapture => GameInstance?.Challenge.EnableTrafficCapture ?? false;
 
     /// <summary>
-    /// Container instance traffic capture storage path
+    /// Shortened container GUID for logging purposes
     /// </summary>
-    public string TrafficPath(string conn)
-    {
-        if (GameInstance is null)
-            return string.Empty;
+    [NotMapped]
+    internal string ShortId => Id.ToString("N")[..12];
 
-        var shortId = Id.ToString("N")[..8];
-
-        return StoragePath.Combine(PathHelper.Capture,
-            GameInstance.ChallengeId.ToString(),
-            GameInstance.ParticipationId.ToString(),
-            $"{shortId}-{conn}.pcap");
-    }
+    /// <summary>
+    /// The container ID for logging purposes
+    /// </summary>
+    [NotMapped]
+    internal string LogId => $"<{ShortId}> {ContainerId}";
 
     /// <summary>
     /// Generate metadata for the container

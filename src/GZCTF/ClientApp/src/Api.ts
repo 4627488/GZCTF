@@ -10,6 +10,64 @@
  * ---------------------------------------------------------------
  */
 
+/** Request token for passkey operations */
+export interface PasskeyAntiforgeryModel {
+  /** Send in the X-CSRF-TOKEN header together with the matching antiforgery cookie */
+  token: string;
+}
+
+/** WebAuthn credential returned by the browser */
+export interface PasskeyCredentialModel {
+  /**
+   * Serialized public-key credential with base64url-encoded binary fields
+   * @minLength 1
+   * @maxLength 65536
+   */
+  credentialJson: string;
+}
+
+/** Public metadata for a registered passkey. Credential material is never returned. */
+export interface PasskeyModel {
+  /** Base64url-encoded credential ID */
+  credentialId: string;
+  /** User-assigned passkey name */
+  name?: string | null;
+  /**
+   * Creation time
+   * @format uint64
+   */
+  createdAt?: number;
+}
+
+/** Current password confirmation for passkey registration */
+export interface PasskeyCreationModel {
+  /**
+   * Current password, encrypted when API encryption is enabled
+   * @minLength 1
+   */
+  password: string;
+}
+
+/** A new passkey and its user-assigned name */
+export type PasskeyRegistrationModel = PasskeyCredentialModel & {
+  /**
+   * Passkey name
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+};
+
+/** Update a passkey's display name */
+export interface PasskeyRenameModel {
+  /**
+   * New passkey name
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string;
+}
+
 export enum CaptchaProvider {
   None = "None",
   HashPow = "HashPow",
@@ -49,15 +107,11 @@ export enum SubmissionType {
   Late = "Late",
 }
 
-/** Task execution status */
-export enum TaskStatus {
-  Success = "Success",
-  Failed = "Failed",
-  Duplicate = "Duplicate",
-  Denied = "Denied",
-  NotFound = "NotFound",
-  Exit = "Exit",
-  Pending = "Pending",
+/** Container network mode */
+export enum NetworkMode {
+  Open = "Open",
+  Isolated = "Isolated",
+  Custom = "Custom",
 }
 
 /** Container status */
@@ -78,6 +132,19 @@ export enum ChallengeType {
   StaticContainer = "StaticContainer",
   DynamicAttachment = "DynamicAttachment",
   DynamicContainer = "DynamicContainer",
+}
+
+/** Game participant permission */
+export enum GamePermission {
+  JoinGame = 1,
+  RankOverall = 2,
+  RequireReview = 4,
+  ViewChallenge = 256,
+  SubmitFlags = 512,
+  GetScore = 1024,
+  GetBlood = 2048,
+  AffectDynamicScore = 4096,
+  All = 2147483647,
 }
 
 /** Game announcement type */
@@ -113,6 +180,19 @@ export enum ParticipationStatus {
   Rejected = "Rejected",
   Suspended = "Suspended",
   Unsubmitted = "Unsubmitted",
+}
+
+/** Task execution status */
+export enum TaskStatus {
+  Success = "Success",
+  Failed = "Failed",
+  Duplicate = "Duplicate",
+  Denied = "Denied",
+  NotFound = "NotFound",
+  Exit = "Exit",
+  Unhealthy = "Unhealthy",
+  Degraded = "Degraded",
+  Pending = "Pending",
 }
 
 /** User role enumeration */
@@ -310,7 +390,9 @@ export interface ProfileUserInfoModel {
    * User ID
    * @format guid
    */
-  userId?: string | null;
+  userId?: string;
+  /** User role */
+  role?: Role;
   /** Username */
   userName?: string | null;
   /** Email */
@@ -325,8 +407,6 @@ export interface ProfileUserInfoModel {
   stdNumber?: string | null;
   /** Avatar URL */
   avatar?: string | null;
-  /** User role */
-  role?: Role | null;
 }
 
 /** Global configuration update */
@@ -623,19 +703,29 @@ export interface LogMessageModel {
   /** Log message */
   msg?: string | null;
   /** Task status */
-  status?: string | null;
+  status?: TaskStatus | null;
 }
 
 /** Modify the participation information */
 export interface ParticipationEditModel {
   /** Participation Status */
   status?: ParticipationStatus | null;
-  /** The division of the participated team */
-  division?: string | null;
+  /**
+   * The division of the participated team
+   * @format int32
+   */
+  divisionId?: number | null;
 }
 
 /** Game writeup information */
 export interface WriteupInfoModel {
+  /** Division ID to Division Name mapping */
+  divisions?: Record<string, string>;
+  /** Writeups list */
+  writeups?: WriteupInfo[];
+}
+
+export interface WriteupInfo {
   /**
    * Participation ID
    * @format int32
@@ -650,6 +740,11 @@ export interface WriteupInfoModel {
    * @format uint64
    */
   uploadTimeUtc?: number;
+  /**
+   * The division the team belongs to
+   * @format int32
+   */
+  divisionId?: number | null;
 }
 
 /** List response */
@@ -837,7 +932,6 @@ export interface ApiToken {
   /**
    * The timestamp when the token was created.
    * @format uint64
-   * @minLength 1
    */
   createdAt: number;
   /**
@@ -882,18 +976,17 @@ export interface ProblemDetails {
 export interface PostEditModel {
   /**
    * Post title
-   * @minLength 1
    * @maxLength 50
    */
-  title: string;
+  title?: string | null;
   /** Post summary */
-  summary?: string;
+  summary?: string | null;
   /** Post content */
-  content?: string;
+  content?: string | null;
   /** Post tags */
   tags?: string[] | null;
   /** Is pinned */
-  isPinned?: boolean;
+  isPinned?: boolean | null;
 }
 
 /** Post details */
@@ -929,7 +1022,6 @@ export interface PostDetailModel {
   /**
    * Publish time
    * @format uint64
-   * @minLength 1
    */
   time: number;
 }
@@ -937,7 +1029,7 @@ export interface PostDetailModel {
 /** Game information (Edit) */
 export interface GameInfoModel {
   /**
-   * Game Id
+   * Game ID
    * @format int32
    */
   id?: number;
@@ -961,8 +1053,6 @@ export interface GameInfoModel {
    * @maxLength 32
    */
   inviteCode?: string | null;
-  /** List of divisions the game belongs to */
-  divisions?: string[] | null;
   /**
    * Team member count limit, 0 means no limit
    * @format int32
@@ -982,13 +1072,11 @@ export interface GameInfoModel {
   /**
    * Start time
    * @format uint64
-   * @minLength 1
    */
   start: number;
   /**
    * End time
    * @format uint64
-   * @minLength 1
    */
   end: number;
   /**
@@ -1031,7 +1119,6 @@ export type GameNotice = FormattableDataOfNoticeType & {
   /**
    * Publish time
    * @format uint64
-   * @minLength 1
    */
   time: number;
 };
@@ -1051,6 +1138,78 @@ export interface GameNoticeModel {
    * @minLength 1
    */
   content: string;
+}
+
+export interface Division {
+  /** @format int32 */
+  id: number;
+  /**
+   * The name of the division.
+   * @minLength 1
+   * @maxLength 31
+   */
+  name: string;
+  /**
+   * Invitation code for joining the division.
+   * @maxLength 32
+   */
+  inviteCode?: string | null;
+  /** Permissions associated with the division. */
+  defaultPermissions?: GamePermission;
+  /** Challenge configs for this division. */
+  challengeConfigs?: DivisionChallengeConfig[];
+}
+
+export interface DivisionChallengeConfig {
+  /** @format int32 */
+  challengeId: number;
+  /** Challenge Specific Permissions */
+  permissions?: GamePermission;
+}
+
+export interface DivisionCreateModel {
+  /**
+   * The name of the division.
+   * @minLength 1
+   * @maxLength 31
+   */
+  name: string;
+  /**
+   * Invitation code for joining the division.
+   * @maxLength 32
+   */
+  inviteCode?: string | null;
+  /** Permissions associated with the division. */
+  defaultPermissions?: GamePermission | null;
+  /** Challenge configs for this division. */
+  challengeConfigs?: DivisionChallengeConfigModel[] | null;
+}
+
+export interface DivisionChallengeConfigModel {
+  /**
+   * Challenge ID
+   * @format int32
+   */
+  challengeId: number;
+  /** Challenge Specific Permissions */
+  permissions?: GamePermission;
+}
+
+export interface DivisionEditModel {
+  /**
+   * The name of the division.
+   * @maxLength 31
+   */
+  name?: string | null;
+  /**
+   * Invitation code for joining the division.
+   * @maxLength 32
+   */
+  inviteCode?: string | null;
+  /** Permissions associated with the division. */
+  defaultPermissions?: GamePermission | null;
+  /** Challenge configs for this division. */
+  challengeConfigs?: DivisionChallengeConfigModel[] | null;
 }
 
 /** Challenge detailed information (Edit) */
@@ -1102,28 +1261,35 @@ export interface ChallengeEditDetailModel {
    * Memory limit (MB)
    * @format int32
    */
-  memoryLimit: number;
+  memoryLimit?: number | null;
   /**
    * CPU limit (0.1 CPUs)
    * @format int32
    */
-  cpuCount: number;
+  cpuCount?: number | null;
   /**
    * Storage limit (MB)
    * @format int32
    */
-  storageLimit: number;
+  storageLimit?: number | null;
   /**
    * Container exposed port
    * @format int32
    */
-  containerExposePort: number;
+  exposePort?: number | null;
+  /** Container network mode */
+  networkMode?: NetworkMode | null;
   /** Whether to record traffic */
   enableTrafficCapture?: boolean | null;
   /** Whether to disable blood bonus */
   disableBloodBonus?: boolean | null;
   /** Score freeze time. Accepted submissions after this moment will no longer award points */
   scoreFreezeTimeUtc?: number | null;
+  /**
+   * The deadline of the challenge, null means no deadline
+   * @format uint64
+   */
+  deadlineUtc?: number | null;
   /**
    * Maximum number of submissions allowed per team (0 = no limit)
    * @format int32
@@ -1195,7 +1361,7 @@ export interface FlagInfoModel {
 /** Basic challenge information (Edit) */
 export interface ChallengeInfoModel {
   /**
-   * Challenge Id
+   * Challenge ID
    * @format int32
    */
   id?: number;
@@ -1225,6 +1391,11 @@ export interface ChallengeInfoModel {
    * @format int32
    */
   originalScore?: number;
+  /**
+   * The deadline of the challenge, null means no deadline
+   * @format uint64
+   */
+  deadlineUtc?: number | null;
 }
 
 /** Challenge update information (Edit) */
@@ -1249,6 +1420,11 @@ export interface ChallengeUpdateModel {
   isEnabled?: boolean | null;
   /** Unified file name */
   fileName?: string | null;
+  /**
+   * The deadline of the challenge, null means no deadline
+   * @format uint64
+   */
+  deadlineUtc?: number | null;
   /**
    * Maximum number of flag submissions allowed per team for this challenge (0 = no limit)
    * @format int32
@@ -1279,7 +1455,7 @@ export interface ChallengeUpdateModel {
   /**
    * Storage limit (MB)
    * @format int32
-   * @min 128
+   * @min 0
    * @max 1048576
    */
   storageLimit?: number | null;
@@ -1287,10 +1463,12 @@ export interface ChallengeUpdateModel {
    * Container exposed port
    * @format int32
    */
-  containerExposePort?: number | null;
-  /** Is traffic capture enabled */
+  exposePort?: number | null;
+  /** Container network mode */
+  networkMode?: NetworkMode | null;
+  /** Is traffic capture enabled (disabled by default) */
   enableTrafficCapture?: boolean | null;
-  /** Is blood bonus disabled */
+  /** Is blood bonus disabled (enable by default) */
   disableBloodBonus?: boolean | null;
   /**
    * Initial score
@@ -1355,13 +1533,11 @@ export interface BasicGameInfoModel {
   /**
    * Start time
    * @format uint64
-   * @minLength 1
    */
   start: number;
   /**
    * End time
    * @format uint64
-   * @minLength 1
    */
   end: number;
 }
@@ -1395,7 +1571,7 @@ export interface DetailedGameInfoModel {
   /** Whether the game is hidden */
   hidden?: boolean;
   /** List of participation divisions */
-  divisions?: string[] | null;
+  divisions?: DivisionInfo[] | null;
   /** Whether an invitation code is required */
   inviteCodeRequired?: boolean;
   /** Whether writeup submission is required */
@@ -1412,8 +1588,11 @@ export interface DetailedGameInfoModel {
    * @format int32
    */
   teamCount?: number;
-  /** Current registered division */
-  division?: string | null;
+  /**
+   * Current registered division
+   * @format int32
+   */
+  division?: number | null;
   /** Team name for participation */
   teamName?: string | null;
   /** Whether the game is in practice mode (can still be accessed after the game ends) */
@@ -1432,14 +1611,49 @@ export interface DetailedGameInfoModel {
   end?: number;
 }
 
+export interface DivisionInfo {
+  /**
+   * Division ID
+   * @format int32
+   */
+  id?: number;
+  /** Division name */
+  name?: string;
+  /** Is the division invite code required */
+  inviteCodeRequired?: boolean;
+}
+
+export interface GameJoinCheckInfoModel {
+  /** The teams that the current user has joined and participated in the game */
+  joinedTeams?: JoinedTeam[];
+  /** IDs of divisions that can be joined */
+  joinableDivisions?: number[];
+}
+
+export interface JoinedTeam {
+  /**
+   * Team ID
+   * @format int32
+   */
+  id: number;
+  /**
+   * The division ID the team has joined
+   * @format int32
+   */
+  division: number;
+}
+
 export interface GameJoinModel {
   /**
    * Team ID for participation
    * @format int32
    */
-  teamId?: number;
-  /** Division for participation */
-  division?: string | null;
+  teamId: number;
+  /**
+   * Division for participation
+   * @format int32
+   */
+  divisionId?: number | null;
   /** Invitation code for participation */
   inviteCode?: string | null;
 }
@@ -1449,7 +1663,6 @@ export interface ScoreboardModel {
   /**
    * Update time
    * @format uint64
-   * @minLength 1
    */
   updateTimeUtc: number;
   /**
@@ -1457,17 +1670,25 @@ export interface ScoreboardModel {
    * @format int64
    */
   bloodBonus: number;
-  /** Timeline of the top ten */
-  timeLines?: Record<string, TopTimeLine[]>;
+  /** List of top ten timelines */
+  timelines: TimeLineItem[];
   /** List of team information */
-  items?: ScoreboardItem[];
+  items: ScoreboardItem[];
+  /** List of division information */
+  divisions: DivisionItem[];
   /** Challenge information */
-  challenges?: Record<string, ChallengeInfo[]>;
+  challenges: Record<string, ChallengeInfo[]>;
   /**
    * Number of challenges
    * @format int32
    */
-  challengeCount?: number;
+  challengeCount: number;
+}
+
+export interface TimeLineItem {
+  /** @format int32 */
+  divisionId?: number;
+  teams?: TopTimeLine[];
 }
 
 export interface TopTimeLine {
@@ -1475,11 +1696,14 @@ export interface TopTimeLine {
    * Team ID
    * @format int32
    */
-  id?: number;
-  /** Team name */
-  name?: string;
+  id: number;
+  /**
+   * Team name
+   * @minLength 1
+   */
+  name: string;
   /** Timeline */
-  items?: TimeLine[];
+  items: TimeLine[];
 }
 
 export interface TimeLine {
@@ -1487,12 +1711,12 @@ export interface TimeLine {
    * Time
    * @format uint64
    */
-  time?: number;
+  time: number;
   /**
    * Score
    * @format int32
    */
-  score?: number;
+  score: number;
 }
 
 export interface ScoreboardItem {
@@ -1500,25 +1724,31 @@ export interface ScoreboardItem {
    * Team ID
    * @format int32
    */
-  id?: number;
-  /** Team name */
-  name?: string;
+  id: number;
+  /**
+   * Team name
+   * @minLength 1
+   */
+  name: string;
   /** Team Bio */
   bio?: string | null;
-  /** Division of participation */
-  division?: string | null;
+  /**
+   * Division of participation
+   * @format int32
+   */
+  divisionId?: number | null;
   /** Team avatar */
   avatar?: string | null;
   /**
    * Score
    * @format int32
    */
-  score?: number;
+  score: number;
   /**
    * Rank
    * @format int32
    */
-  rank?: number;
+  rank: number;
   /**
    * Division rank
    * @format int32
@@ -1528,14 +1758,14 @@ export interface ScoreboardItem {
    * Last submission time
    * @format uint64
    */
-  lastSubmissionTime?: number;
+  lastSubmissionTime: number;
   /** List of solved challenges */
-  solvedChallenges?: ChallengeItem[];
+  solvedChallenges: ChallengeItem[];
   /**
    * Number of solved challenges
    * @format int32
    */
-  solvedCount?: number;
+  solvedCount: number;
 }
 
 export interface ChallengeItem {
@@ -1543,21 +1773,48 @@ export interface ChallengeItem {
    * Challenge ID
    * @format int32
    */
-  id?: number;
+  id: number;
   /**
    * Challenge score
    * @format int32
    */
-  score?: number;
+  score: number;
   /** Submission type (unsolved, first blood, second blood, third blood, or others) */
-  type?: SubmissionType;
+  type: SubmissionType;
   /** Username of the solver */
   userName?: string | null;
   /**
    * Submission time for the challenge, used to calculate the timeline
    * @format uint64
    */
-  time?: number;
+  time: number;
+}
+
+export interface DivisionItem {
+  /**
+   * Division ID
+   * @format int32
+   */
+  id: number;
+  /**
+   * The name of the division.
+   * @minLength 1
+   */
+  name: string;
+  /** Permissions associated with the division. */
+  defaultPermissions: GamePermission;
+  /** Challenge configs for this division. */
+  challengeConfigs: Record<string, DivisionChallengeItem>;
+}
+
+export interface DivisionChallengeItem {
+  /**
+   * Challenge ID
+   * @format int32
+   */
+  challengeId: number;
+  /** Permissions for a specific challenge. */
+  permissions: GamePermission;
 }
 
 export interface ChallengeInfo {
@@ -1565,30 +1822,38 @@ export interface ChallengeInfo {
    * Challenge ID
    * @format int32
    */
-  id?: number;
-  /** Challenge title */
-  title?: string;
+  id: number;
+  /**
+   * Challenge title
+   * @minLength 1
+   */
+  title: string;
   /** Challenge category */
-  category?: ChallengeCategory;
+  category: ChallengeCategory;
   /**
    * Challenge score
    * @format int32
    */
-  score?: number;
+  score: number;
   /**
    * Number of teams that solved the challenge
    * @format int32
    */
-  solved?: number;
+  solved: number;
+  /**
+   * The deadline of the challenge, null means no deadline
+   * @format uint64
+   */
+  deadline?: number | null;
   /**
    * Number of teams that solved the challenge after the score freeze
    * @format int32
    */
   frozenSolved?: number;
   /** Bloods for the challenge */
-  bloods?: Blood[];
+  bloods: Blood[];
   /** Whether to disable blood bonus */
-  disableBloodBonus?: boolean;
+  disableBloodBonus: boolean;
   /**
    * The time after which accepted submissions no longer award score
    * @format uint64
@@ -1601,9 +1866,12 @@ export interface Blood {
    * Team ID
    * @format int32
    */
-  id?: number;
-  /** Team name */
-  name?: string;
+  id: number;
+  /**
+   * Team name
+   * @minLength 1
+   */
+  name: string;
   /** Team avatar */
   avatar?: string | null;
   /**
@@ -1621,7 +1889,6 @@ export type GameEvent = FormattableDataOfEventType & {
   /**
    * Publish time
    * @format uint64
-   * @minLength 1
    */
   time: number;
   /** Related username */
@@ -1682,6 +1949,11 @@ export interface ParticipationModel {
   status?: ParticipationStatus;
   /** Team division */
   division?: string | null;
+  /**
+   * Team division ID
+   * @format int32
+   */
+  divisionId?: number | null;
 }
 
 export interface ChallengeTrafficModel {
@@ -1769,7 +2041,6 @@ export interface GameDetailModel {
   /**
    * Writeup submission deadline
    * @format uint64
-   * @minLength 1
    */
   writeupDeadline: number;
 }
@@ -1780,15 +2051,18 @@ export interface ParticipationInfoModel {
    * Participation ID
    * @format int32
    */
-  id?: number;
+  id: number;
   /** Participating team */
-  team?: TeamWithDetailedUserInfo;
+  team: TeamWithDetailedUserInfo;
   /** Registered members */
-  registeredMembers?: string[];
-  /** Division of the game */
-  division?: string | null;
+  registeredMembers: string[];
+  /**
+   * Division of the game
+   * @format int32
+   */
+  divisionId?: number | null;
   /** Participation status */
-  status?: ParticipationStatus;
+  status: ParticipationStatus;
 }
 
 /** Detailed team information for review (Admin) */
@@ -1798,21 +2072,21 @@ export interface TeamWithDetailedUserInfo {
    * @format int32
    */
   id?: number;
+  /** Is locked */
+  locked?: boolean;
+  /**
+   * Captain ID
+   * @format guid
+   */
+  captainId?: string;
   /** Team name */
   name?: string | null;
   /** Team bio */
   bio?: string | null;
   /** Avatar URL */
   avatar?: string | null;
-  /** Is locked */
-  locked?: boolean;
-  /**
-   * Captain Id
-   * @format guid
-   */
-  captainId?: string;
   /** Team members */
-  members?: ProfileUserInfoModel[] | null;
+  members?: ProfileUserInfoModel[];
 }
 
 /** Challenge detailed information */
@@ -1849,6 +2123,11 @@ export interface ChallengeDetailModel {
    * @format int32
    */
   attempts?: number;
+  /**
+   * Deadline of the challenge, null means no deadline
+   * @format uint64
+   */
+  deadline?: number | null;
   /** Score freeze time. Accepted submissions after this moment will no longer award points */
   scoreFreezeTimeUtc?: number | null;
 }
@@ -1922,7 +2201,6 @@ export interface PostInfoModel {
   /**
    * Update time
    * @format uint64
-   * @minLength 1
    */
   time: number;
 }
@@ -2204,6 +2482,170 @@ import useSWR, { MutatorOptions, SWRConfiguration, mutate } from "swr";
 export class Api<
   SecurityDataType extends unknown,
 > extends HttpClient<SecurityDataType> {
+  passkey = {
+    /**
+     * @description Creates a protected, short-lived ceremony cookie required by POST /api/passkey.
+     *
+     * @tags Passkey
+     * @name PasskeyCreationOptions
+     * @summary Confirm the current password and start registering a passkey
+     * @request POST:/api/passkey/creation-options
+     */
+    passkeyCreationOptions: (
+      data: PasskeyCreationModel,
+      params: RequestParams = {},
+    ) =>
+      this.request<any, RequestResponse>({
+        path: `/api/passkey/creation-options`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyList
+     * @summary List the current user's passkeys
+     * @request GET:/api/passkey
+     */
+    passkeyList: (params: RequestParams = {}) =>
+      this.request<PasskeyModel[], RequestResponse>({
+        path: `/api/passkey`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    usePasskeyList: (options?: SWRConfiguration, doFetch: boolean = true) =>
+      useSWR<PasskeyModel[], RequestResponse>(
+        doFetch ? `/api/passkey` : null,
+        options,
+      ),
+
+    mutatePasskeyList: (
+      data?: PasskeyModel[] | Promise<PasskeyModel[]>,
+      options?: MutatorOptions,
+    ) => mutate<PasskeyModel[]>(`/api/passkey`, data, options),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyLogIn
+     * @summary Log in using a passkey
+     * @request POST:/api/passkey/login
+     */
+    passkeyLogIn: (data: PasskeyCredentialModel, params: RequestParams = {}) =>
+      this.request<void, RequestResponse>({
+        path: `/api/passkey/login`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyRegister
+     * @summary Verify and save a passkey for the current user
+     * @request POST:/api/passkey
+     */
+    passkeyRegister: (
+      data: PasskeyRegistrationModel,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, RequestResponse>({
+        path: `/api/passkey`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyRemove
+     * @summary Remove one of the current user's passkeys
+     * @request DELETE:/api/passkey/{credentialId}
+     */
+    passkeyRemove: (credentialId: string, params: RequestParams = {}) =>
+      this.request<void, RequestResponse | ProblemDetails>({
+        path: `/api/passkey/${credentialId}`,
+        method: "DELETE",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyRename
+     * @summary Rename one of the current user's passkeys
+     * @request PUT:/api/passkey/{credentialId}
+     */
+    passkeyRename: (
+      credentialId: string,
+      data: PasskeyRenameModel,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, RequestResponse | ProblemDetails>({
+        path: `/api/passkey/${credentialId}`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * @description Creates a protected, short-lived ceremony cookie required by POST /api/passkey/login.
+     *
+     * @tags Passkey
+     * @name PasskeyRequestOptions
+     * @summary Start username-less passkey login
+     * @request POST:/api/passkey/options
+     */
+    passkeyRequestOptions: (params: RequestParams = {}) =>
+      this.request<any, RequestResponse>({
+        path: `/api/passkey/options`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Passkey
+     * @name PasskeyToken
+     * @summary Get a CSRF token for passkey operations, including anonymous login
+     * @request GET:/api/passkey/token
+     */
+    passkeyToken: (params: RequestParams = {}) =>
+      this.request<PasskeyAntiforgeryModel, RequestResponse>({
+        path: `/api/passkey/token`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    usePasskeyToken: (options?: SWRConfiguration, doFetch: boolean = true) =>
+      useSWR<PasskeyAntiforgeryModel, RequestResponse>(
+        doFetch ? `/api/passkey/token` : null,
+        options,
+      ),
+
+    mutatePasskeyToken: (
+      data?: PasskeyAntiforgeryModel | Promise<PasskeyAntiforgeryModel>,
+      options?: MutatorOptions,
+    ) => mutate<PasskeyAntiforgeryModel>(`/api/passkey/token`, data, options),
+  };
+
   account = {
     /**
      * @description Use this API to update user's avatar. User permissions required.
@@ -2354,28 +2796,12 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get user information. User permissions required.
-     *
-     * @tags Account
-     * @name AccountProfile
-     * @summary Get user information
-     * @request GET:/api/account/profile
-     */
     useAccountProfile: (options?: SWRConfiguration, doFetch: boolean = true) =>
       useSWR<ProfileUserInfoModel, RequestResponse>(
         doFetch ? `/api/account/profile` : null,
         options,
       ),
 
-    /**
-     * @description Use this API to get user information. User permissions required.
-     *
-     * @tags Account
-     * @name AccountProfile
-     * @summary Get user information
-     * @request GET:/api/account/profile
-     */
     mutateAccountProfile: (
       data?: ProfileUserInfoModel | Promise<ProfileUserInfoModel>,
       options?: MutatorOptions,
@@ -2563,14 +2989,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get all files, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminFiles
-     * @summary Get all files
-     * @request GET:/api/admin/files
-     */
     useAdminFiles: (
       query?: {
         /**
@@ -2594,14 +3012,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Use this API to get all files, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminFiles
-     * @summary Get all files
-     * @request GET:/api/admin/files
-     */
     mutateAdminFiles: (
       query?: {
         /**
@@ -2641,28 +3051,12 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get global settings, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminGetConfigs
-     * @summary Get configuration
-     * @request GET:/api/admin/config
-     */
     useAdminGetConfigs: (options?: SWRConfiguration, doFetch: boolean = true) =>
       useSWR<ConfigEditModel, RequestResponse>(
         doFetch ? `/api/admin/config` : null,
         options,
       ),
 
-    /**
-     * @description Use this API to get global settings, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminGetConfigs
-     * @summary Get configuration
-     * @request GET:/api/admin/config
-     */
     mutateAdminGetConfigs: (
       data?: ConfigEditModel | Promise<ConfigEditModel>,
       options?: MutatorOptions,
@@ -2683,28 +3077,12 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get all container instances, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminInstances
-     * @summary Get all container instances
-     * @request GET:/api/admin/instances
-     */
     useAdminInstances: (options?: SWRConfiguration, doFetch: boolean = true) =>
       useSWR<ArrayResponseOfContainerInstanceModel, RequestResponse>(
         doFetch ? `/api/admin/instances` : null,
         options,
       ),
 
-    /**
-     * @description Use this API to get all container instances, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminInstances
-     * @summary Get all container instances
-     * @request GET:/api/admin/instances
-     */
     mutateAdminInstances: (
       data?:
         | ArrayResponseOfContainerInstanceModel
@@ -2751,14 +3129,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get all logs, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminLogs
-     * @summary Get all logs
-     * @request GET:/api/admin/logs
-     */
     useAdminLogs: (
       query?: {
         /** @default "All" */
@@ -2784,14 +3154,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Use this API to get all logs, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminLogs
-     * @summary Get all logs
-     * @request GET:/api/admin/logs
-     */
     mutateAdminLogs: (
       query?: {
         /** @default "All" */
@@ -2941,14 +3303,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get all teams, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminTeams
-     * @summary Get all team information
-     * @request GET:/api/admin/teams
-     */
     useAdminTeams: (
       query?: {
         /**
@@ -2972,14 +3326,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Use this API to get all teams, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminTeams
-     * @summary Get all team information
-     * @request GET:/api/admin/teams
-     */
     mutateAdminTeams: (
       query?: {
         /**
@@ -3103,14 +3449,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get user information, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminUserInfo
-     * @summary Get user information
-     * @request GET:/api/admin/users/{userid}
-     */
     useAdminUserInfo: (
       userid: string,
       options?: SWRConfiguration,
@@ -3121,14 +3459,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Use this API to get user information, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminUserInfo
-     * @summary Get user information
-     * @request GET:/api/admin/users/{userid}
-     */
     mutateAdminUserInfo: (
       userid: string,
       data?: ProfileUserInfoModel | Promise<ProfileUserInfoModel>,
@@ -3168,14 +3498,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get all users, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminUsers
-     * @summary Get all users
-     * @request GET:/api/admin/users
-     */
     useAdminUsers: (
       query?: {
         /**
@@ -3199,14 +3521,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Use this API to get all users, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminUsers
-     * @summary Get all users
-     * @request GET:/api/admin/users
-     */
     mutateAdminUsers: (
       query?: {
         /**
@@ -3242,43 +3556,27 @@ export class Api<
      * @request GET:/api/admin/writeups/{id}
      */
     adminWriteups: (id: number, params: RequestParams = {}) =>
-      this.request<WriteupInfoModel[], RequestResponse>({
+      this.request<WriteupInfoModel, RequestResponse>({
         path: `/api/admin/writeups/${id}`,
         method: "GET",
         format: "json",
         ...params,
       }),
-    /**
-     * @description Use this API to get Writeup basic information, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminWriteups
-     * @summary Get all Writeup basic information
-     * @request GET:/api/admin/writeups/{id}
-     */
     useAdminWriteups: (
       id: number,
       options?: SWRConfiguration,
       doFetch: boolean = true,
     ) =>
-      useSWR<WriteupInfoModel[], RequestResponse>(
+      useSWR<WriteupInfoModel, RequestResponse>(
         doFetch ? `/api/admin/writeups/${id}` : null,
         options,
       ),
 
-    /**
-     * @description Use this API to get Writeup basic information, requires Admin permission
-     *
-     * @tags Admin
-     * @name AdminWriteups
-     * @summary Get all Writeup basic information
-     * @request GET:/api/admin/writeups/{id}
-     */
     mutateAdminWriteups: (
       id: number,
-      data?: WriteupInfoModel[] | Promise<WriteupInfoModel[]>,
+      data?: WriteupInfoModel | Promise<WriteupInfoModel>,
       options?: MutatorOptions,
-    ) => mutate<WriteupInfoModel[]>(`/api/admin/writeups/${id}`, data, options),
+    ) => mutate<WriteupInfoModel>(`/api/admin/writeups/${id}`, data, options),
   };
   apiToken = {
     /**
@@ -3317,14 +3615,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * No description
-     *
-     * @tags ApiToken
-     * @name ApiTokenListTokens
-     * @summary Lists all API tokens.
-     * @request GET:/api/tokens
-     */
     useApiTokenListTokens: (
       options?: SWRConfiguration,
       doFetch: boolean = true,
@@ -3334,14 +3624,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * No description
-     *
-     * @tags ApiToken
-     * @name ApiTokenListTokens
-     * @summary Lists all API tokens.
-     * @request GET:/api/tokens
-     */
     mutateApiTokenListTokens: (
       data?: ApiToken[] | Promise<ApiToken[]>,
       options?: MutatorOptions,
@@ -3643,6 +3925,28 @@ export class Api<
       }),
 
     /**
+     * @description Add a new division for a game; requires administrator privileges
+     *
+     * @tags Edit
+     * @name EditCreateDivision
+     * @summary Create Division
+     * @request POST:/api/edit/games/{id}/divisions
+     */
+    editCreateDivision: (
+      id: number,
+      data: DivisionCreateModel,
+      params: RequestParams = {},
+    ) =>
+      this.request<Division, RequestResponse>({
+        path: `/api/edit/games/${id}/divisions`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Testing a game challenge container requires administrator privileges
      *
      * @tags Edit
@@ -3659,6 +3963,25 @@ export class Api<
         path: `/api/edit/games/${id}/challenges/${cId}/container`,
         method: "POST",
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Delete a division for a game; requires administrator privileges
+     *
+     * @tags Edit
+     * @name EditDeleteDivision
+     * @summary Delete Division
+     * @request DELETE:/api/edit/games/{id}/divisions/{divisionId}
+     */
+    editDeleteDivision: (
+      id: number,
+      divisionId: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, RequestResponse>({
+        path: `/api/edit/games/${id}/divisions/${divisionId}`,
+        method: "DELETE",
         ...params,
       }),
 
@@ -3748,6 +4071,67 @@ export class Api<
       }),
 
     /**
+     * @description Export game with all challenges, divisions, and attachments as a ZIP file; requires Admin permission
+     *
+     * @tags Edit
+     * @name EditExportGame
+     * @summary Export game package
+     * @request POST:/api/edit/games/{id}/export
+     */
+    editExportGame: (id: number, params: RequestParams = {}) =>
+      this.request<void, RequestResponse>({
+        path: `/api/edit/games/${id}/export`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Edit
+     * @name EditFlushScoreboardCache
+     * @summary Flush Scoreboard Cache
+     * @request POST:/api/edit/games/{id}/scoreboard/flush
+     */
+    editFlushScoreboardCache: (id: number, params: RequestParams = {}) =>
+      this.request<void, RequestResponse>({
+        path: `/api/edit/games/${id}/scoreboard/flush`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
+     * @description Retrieve all divisions for a game; requires administrator privileges
+     *
+     * @tags Edit
+     * @name EditGetDivisions
+     * @summary Get Divisions
+     * @request GET:/api/edit/games/{id}/divisions
+     */
+    editGetDivisions: (id: number, params: RequestParams = {}) =>
+      this.request<Division[], RequestResponse>({
+        path: `/api/edit/games/${id}/divisions`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    useEditGetDivisions: (
+      id: number,
+      options?: SWRConfiguration,
+      doFetch: boolean = true,
+    ) =>
+      useSWR<Division[], RequestResponse>(
+        doFetch ? `/api/edit/games/${id}/divisions` : null,
+        options,
+      ),
+
+    mutateEditGetDivisions: (
+      id: number,
+      data?: Division[] | Promise<Division[]>,
+      options?: MutatorOptions,
+    ) => mutate<Division[]>(`/api/edit/games/${id}/divisions`, data, options),
+
+    /**
      * @description Retrieving a game requires administrator privileges
      *
      * @tags Edit
@@ -3762,14 +4146,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieving a game requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGame
-     * @summary Get Game
-     * @request GET:/api/edit/games/{id}
-     */
     useEditGetGame: (
       id: number,
       options?: SWRConfiguration,
@@ -3780,14 +4156,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieving a game requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGame
-     * @summary Get Game
-     * @request GET:/api/edit/games/{id}
-     */
     mutateEditGetGame: (
       id: number,
       data?: GameInfoModel | Promise<GameInfoModel>,
@@ -3813,14 +4181,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieving a game challenge requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGameChallenge
-     * @summary Get Game Challenge
-     * @request GET:/api/edit/games/{id}/challenges/{cId}
-     */
     useEditGetGameChallenge: (
       id: number,
       cId: number,
@@ -3832,14 +4192,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieving a game challenge requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGameChallenge
-     * @summary Get Game Challenge
-     * @request GET:/api/edit/games/{id}/challenges/{cId}
-     */
     mutateEditGetGameChallenge: (
       id: number,
       cId: number,
@@ -3867,14 +4219,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieving all game challenges requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGameChallenges
-     * @summary Get All Game Challenges
-     * @request GET:/api/edit/games/{id}/challenges
-     */
     useEditGetGameChallenges: (
       id: number,
       options?: SWRConfiguration,
@@ -3885,14 +4229,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieving all game challenges requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGameChallenges
-     * @summary Get All Game Challenges
-     * @request GET:/api/edit/games/{id}/challenges
-     */
     mutateEditGetGameChallenges: (
       id: number,
       data?: ChallengeInfoModel[] | Promise<ChallengeInfoModel[]>,
@@ -3919,14 +4255,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieving game notices requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGameNotices
-     * @summary Get Game Notices
-     * @request GET:/api/edit/games/{id}/notices
-     */
     useEditGetGameNotices: (
       id: number,
       options?: SWRConfiguration,
@@ -3937,14 +4265,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieving game notices requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGameNotices
-     * @summary Get Game Notices
-     * @request GET:/api/edit/games/{id}/notices
-     */
     mutateEditGetGameNotices: (
       id: number,
       data?: GameNotice[] | Promise<GameNotice[]>,
@@ -3979,14 +4299,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieving the game list requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGames
-     * @summary Get Game List
-     * @request GET:/api/edit/games
-     */
     useEditGetGames: (
       query?: {
         /**
@@ -4006,14 +4318,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieving the game list requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditGetGames
-     * @summary Get Game List
-     * @request GET:/api/edit/games
-     */
     mutateEditGetGames: (
       query?: {
         /**
@@ -4035,6 +4339,30 @@ export class Api<
         data,
         options,
       ),
+
+    /**
+     * @description Import game from a ZIP package; requires Admin permission
+     *
+     * @tags Edit
+     * @name EditImportGame
+     * @summary Import game package
+     * @request POST:/api/edit/games/import
+     */
+    editImportGame: (
+      data: {
+        /** @format binary */
+        file?: File | null;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<number, RequestResponse>({
+        path: `/api/edit/games/import`,
+        method: "POST",
+        body: data,
+        type: ContentType.FormData,
+        format: "json",
+        ...params,
+      }),
 
     /**
      * @description Deleting a game challenge flag requires administrator privileges
@@ -4100,6 +4428,29 @@ export class Api<
       }),
 
     /**
+     * @description Update a division for a game; requires administrator privileges
+     *
+     * @tags Edit
+     * @name EditUpdateDivision
+     * @summary Update Division
+     * @request PUT:/api/edit/games/{id}/divisions/{divisionId}
+     */
+    editUpdateDivision: (
+      id: number,
+      divisionId: number,
+      data: DivisionEditModel,
+      params: RequestParams = {},
+    ) =>
+      this.request<Division, RequestResponse>({
+        path: `/api/edit/games/${id}/divisions/${divisionId}`,
+        method: "PUT",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Updating a game requires administrator privileges
      *
      * @tags Edit
@@ -4141,24 +4492,6 @@ export class Api<
         body: data,
         type: ContentType.Json,
         format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Updating the accepted count for all game challenges requires administrator privileges
-     *
-     * @tags Edit
-     * @name EditUpdateGameChallengesAcceptedCount
-     * @summary Update AC Counter for Challenges
-     * @request POST:/api/edit/games/{id}/challenges/updateaccepted
-     */
-    editUpdateGameChallengesAcceptedCount: (
-      id: number,
-      params: RequestParams = {},
-    ) =>
-      this.request<void, RequestResponse>({
-        path: `/api/edit/games/${id}/challenges/updateaccepted`,
-        method: "POST",
         ...params,
       }),
 
@@ -4248,14 +4581,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves all challenges of the game; requires User permission and active team participation
-     *
-     * @tags Game
-     * @name GameChallengesWithTeamInfo
-     * @summary Get team details in a game
-     * @request GET:/api/game/{id}/details
-     */
     useGameChallengesWithTeamInfo: (
       id: number,
       options?: SWRConfiguration,
@@ -4266,14 +4591,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves all challenges of the game; requires User permission and active team participation
-     *
-     * @tags Game
-     * @name GameChallengesWithTeamInfo
-     * @summary Get team details in a game
-     * @request GET:/api/game/{id}/details
-     */
     mutateGameChallengesWithTeamInfo: (
       id: number,
       data?: GameDetailModel | Promise<GameDetailModel>,
@@ -4295,14 +4612,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves game cheat data; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameCheatInfo
-     * @summary Get game cheat information
-     * @request GET:/api/game/{id}/cheatinfo
-     */
     useGameCheatInfo: (
       id: number,
       options?: SWRConfiguration,
@@ -4313,14 +4622,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves game cheat data; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameCheatInfo
-     * @summary Get game cheat information
-     * @request GET:/api/game/{id}/cheatinfo
-     */
     mutateGameCheatInfo: (
       id: number,
       data?: CheatInfoModel[] | Promise<CheatInfoModel[]>,
@@ -4443,14 +4744,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves game event data; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameEvents
-     * @summary Get game events
-     * @request GET:/api/game/{id}/events
-     */
     useGameEvents: (
       id: number,
       query?: {
@@ -4480,14 +4773,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves game event data; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameEvents
-     * @summary Get game events
-     * @request GET:/api/game/{id}/events
-     */
     mutateGameEvents: (
       id: number,
       query?: {
@@ -4548,14 +4833,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves detailed information about the game
-     *
-     * @tags Game
-     * @name GameGame
-     * @summary Get detailed game information
-     * @request GET:/api/game/{id}
-     */
     useGameGame: (
       id: number,
       options?: SWRConfiguration,
@@ -4566,14 +4843,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves detailed information about the game
-     *
-     * @tags Game
-     * @name GameGame
-     * @summary Get detailed game information
-     * @request GET:/api/game/{id}
-     */
     mutateGameGame: (
       id: number,
       data?: DetailedGameInfoModel | Promise<DetailedGameInfoModel>,
@@ -4612,14 +4881,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves game information in specified range
-     *
-     * @tags Game
-     * @name GameGames
-     * @summary Get games
-     * @request GET:/api/game
-     */
     useGameGames: (
       query?: {
         /**
@@ -4643,14 +4904,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves game information in specified range
-     *
-     * @tags Game
-     * @name GameGames
-     * @summary Get games
-     * @request GET:/api/game
-     */
     mutateGameGames: (
       query?: {
         /**
@@ -4715,14 +4968,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves challenge information; requires User permission and active team participation
-     *
-     * @tags Game
-     * @name GameGetChallenge
-     * @summary Get challenge information
-     * @request GET:/api/game/{id}/challenges/{challengeId}
-     */
     useGameGetChallenge: (
       id: number,
       challengeId: number,
@@ -4734,14 +4979,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves challenge information; requires User permission and active team participation
-     *
-     * @tags Game
-     * @name GameGetChallenge
-     * @summary Get challenge information
-     * @request GET:/api/game/{id}/challenges/{challengeId}
-     */
     mutateGameGetChallenge: (
       id: number,
       challengeId: number,
@@ -4772,14 +5009,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves challenges with traffic capturing enabled; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameGetChallengesWithTrafficCapturing
-     * @summary Get challenges with traffic capturing enabled
-     * @request GET:/api/game/games/{id}/captures
-     */
     useGameGetChallengesWithTrafficCapturing: (
       id: number,
       options?: SWRConfiguration,
@@ -4790,14 +5019,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves challenges with traffic capturing enabled; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameGetChallengesWithTrafficCapturing
-     * @summary Get challenges with traffic capturing enabled
-     * @request GET:/api/game/games/{id}/captures
-     */
     mutateGameGetChallengesWithTrafficCapturing: (
       id: number,
       data?: ChallengeTrafficModel[] | Promise<ChallengeTrafficModel[]>,
@@ -4827,14 +5048,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves the list of captured teams for a game challenge; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameGetChallengeTraffic
-     * @summary Get team captures in a challenge
-     * @request GET:/api/game/captures/{challengeId}
-     */
     useGameGetChallengeTraffic: (
       challengeId: number,
       options?: SWRConfiguration,
@@ -4845,14 +5058,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves the list of captured teams for a game challenge; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameGetChallengeTraffic
-     * @summary Get team captures in a challenge
-     * @request GET:/api/game/captures/{challengeId}
-     */
     mutateGameGetChallengeTraffic: (
       challengeId: number,
       data?: TeamTrafficModel[] | Promise<TeamTrafficModel[]>,
@@ -4863,6 +5068,37 @@ export class Api<
         data,
         options,
       ),
+
+    /**
+     * No description
+     *
+     * @tags Game
+     * @name GameGetGameJoinCheckInfo
+     * @summary Get check info for joining a game
+     * @request GET:/api/game/{id}/check
+     */
+    gameGetGameJoinCheckInfo: (id: number, params: RequestParams = {}) =>
+      this.request<GameJoinCheckInfoModel, RequestResponse>({
+        path: `/api/game/${id}/check`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+    useGameGetGameJoinCheckInfo: (
+      id: number,
+      options?: SWRConfiguration,
+      doFetch: boolean = true,
+    ) =>
+      useSWR<GameJoinCheckInfoModel, RequestResponse>(
+        doFetch ? `/api/game/${id}/check` : null,
+        options,
+      ),
+
+    mutateGameGetGameJoinCheckInfo: (
+      id: number,
+      data?: GameJoinCheckInfoModel | Promise<GameJoinCheckInfoModel>,
+      options?: MutatorOptions,
+    ) => mutate<GameJoinCheckInfoModel>(`/api/game/${id}/check`, data, options),
 
     /**
      * @description Retrieves a traffic packet file; requires Monitor permission
@@ -4903,14 +5139,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves traffic packet files for a team and challenge; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameGetTeamTrafficAll
-     * @summary Get traffic files
-     * @request GET:/api/game/captures/{challengeId}/{partId}
-     */
     useGameGetTeamTrafficAll: (
       challengeId: number,
       partId: number,
@@ -4922,14 +5150,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves traffic packet files for a team and challenge; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameGetTeamTrafficAll
-     * @summary Get traffic files
-     * @request GET:/api/game/captures/{challengeId}/{partId}
-     */
     mutateGameGetTeamTrafficAll: (
       challengeId: number,
       partId: number,
@@ -4957,14 +5177,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves post-game writeup submission information; requires User permission
-     *
-     * @tags Game
-     * @name GameGetWriteup
-     * @summary Get writeup information
-     * @request GET:/api/game/{id}/writeup
-     */
     useGameGetWriteup: (
       id: number,
       options?: SWRConfiguration,
@@ -4975,14 +5187,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves post-game writeup submission information; requires User permission
-     *
-     * @tags Game
-     * @name GameGetWriteup
-     * @summary Get writeup information
-     * @request GET:/api/game/{id}/writeup
-     */
     mutateGameGetWriteup: (
       id: number,
       data?: BasicWriteupInfoModel | Promise<BasicWriteupInfoModel>,
@@ -5061,14 +5265,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves game notice data
-     *
-     * @tags Game
-     * @name GameNotices
-     * @summary Get game notices
-     * @request GET:/api/game/{id}/notices
-     */
     useGameNotices: (
       id: number,
       query?: {
@@ -5095,14 +5291,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves game notice data
-     *
-     * @tags Game
-     * @name GameNotices
-     * @summary Get game notices
-     * @request GET:/api/game/{id}/notices
-     */
     mutateGameNotices: (
       id: number,
       query?: {
@@ -5141,14 +5329,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves all participation information of the game; requires Admin permission
-     *
-     * @tags Game
-     * @name GameParticipations
-     * @summary Get all game participations
-     * @request GET:/api/game/{id}/participations
-     */
     useGameParticipations: (
       id: number,
       options?: SWRConfiguration,
@@ -5159,14 +5339,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves all participation information of the game; requires Admin permission
-     *
-     * @tags Game
-     * @name GameParticipations
-     * @summary Get all game participations
-     * @request GET:/api/game/{id}/participations
-     */
     mutateGameParticipations: (
       id: number,
       data?: ParticipationInfoModel[] | Promise<ParticipationInfoModel[]>,
@@ -5205,14 +5377,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves recent game in three weeks
-     *
-     * @tags Game
-     * @name GameRecentGames
-     * @summary Get the recent games
-     * @request GET:/api/game/recent
-     */
     useGameRecentGames: (
       query?: {
         /**
@@ -5231,14 +5395,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves recent game in three weeks
-     *
-     * @tags Game
-     * @name GameRecentGames
-     * @summary Get the recent games
-     * @request GET:/api/game/recent
-     */
     mutateGameRecentGames: (
       query?: {
         /**
@@ -5269,14 +5425,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves the scoreboard data
-     *
-     * @tags Game
-     * @name GameScoreboard
-     * @summary Get the scoreboard
-     * @request GET:/api/game/{id}/scoreboard
-     */
     useGameScoreboard: (
       id: number,
       options?: SWRConfiguration,
@@ -5287,14 +5435,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves the scoreboard data
-     *
-     * @tags Game
-     * @name GameScoreboard
-     * @summary Get the scoreboard
-     * @request GET:/api/game/{id}/scoreboard
-     */
     mutateGameScoreboard: (
       id: number,
       data?: ScoreboardModel | Promise<ScoreboardModel>,
@@ -5336,14 +5476,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Queries flag status; requires User permission
-     *
-     * @tags Game
-     * @name GameStatus
-     * @summary Queries flag status
-     * @request GET:/api/game/{id}/challenges/{challengeId}/status/{submitId}
-     */
     useGameStatus: (
       id: number,
       challengeId: number,
@@ -5358,14 +5490,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Queries flag status; requires User permission
-     *
-     * @tags Game
-     * @name GameStatus
-     * @summary Queries flag status
-     * @request GET:/api/game/{id}/challenges/{challengeId}/status/{submitId}
-     */
     mutateGameStatus: (
       id: number,
       challengeId: number,
@@ -5414,14 +5538,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Retrieves game submission data; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameSubmissions
-     * @summary Get game submissions
-     * @request GET:/api/game/{id}/submissions
-     */
     useGameSubmissions: (
       id: number,
       query?: {
@@ -5448,14 +5564,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Retrieves game submission data; requires Monitor permission
-     *
-     * @tags Game
-     * @name GameSubmissions
-     * @summary Get game submissions
-     * @request GET:/api/game/{id}/submissions
-     */
     mutateGameSubmissions: (
       id: number,
       query?: {
@@ -5561,14 +5669,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Get Captcha configuration
-     *
-     * @tags Info
-     * @name InfoGetClientCaptchaInfo
-     * @summary Get Captcha configuration
-     * @request GET:/api/captcha
-     */
     useInfoGetClientCaptchaInfo: (
       options?: SWRConfiguration,
       doFetch: boolean = true,
@@ -5578,14 +5678,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Get Captcha configuration
-     *
-     * @tags Info
-     * @name InfoGetClientCaptchaInfo
-     * @summary Get Captcha configuration
-     * @request GET:/api/captcha
-     */
     mutateInfoGetClientCaptchaInfo: (
       data?: ClientCaptchaInfoModel | Promise<ClientCaptchaInfoModel>,
       options?: MutatorOptions,
@@ -5606,27 +5698,11 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Get client configuration
-     *
-     * @tags Info
-     * @name InfoGetClientConfig
-     * @summary Get client configuration
-     * @request GET:/api/config
-     */
     useInfoGetClientConfig: (
       options?: SWRConfiguration,
       doFetch: boolean = true,
     ) => useSWR<ClientConfig, any>(doFetch ? `/api/config` : null, options),
 
-    /**
-     * @description Get client configuration
-     *
-     * @tags Info
-     * @name InfoGetClientConfig
-     * @summary Get client configuration
-     * @request GET:/api/config
-     */
     mutateInfoGetClientConfig: (
       data?: ClientConfig | Promise<ClientConfig>,
       options?: MutatorOptions,
@@ -5647,14 +5723,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Get the latest posts
-     *
-     * @tags Info
-     * @name InfoGetLatestPosts
-     * @summary Get the latest posts
-     * @request GET:/api/posts/latest
-     */
     useInfoGetLatestPosts: (
       options?: SWRConfiguration,
       doFetch: boolean = true,
@@ -5664,14 +5732,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Get the latest posts
-     *
-     * @tags Info
-     * @name InfoGetLatestPosts
-     * @summary Get the latest posts
-     * @request GET:/api/posts/latest
-     */
     mutateInfoGetLatestPosts: (
       data?: PostInfoModel[] | Promise<PostInfoModel[]>,
       options?: MutatorOptions,
@@ -5692,14 +5752,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Get post details
-     *
-     * @tags Info
-     * @name InfoGetPost
-     * @summary Get post details
-     * @request GET:/api/posts/{id}
-     */
     useInfoGetPost: (
       id: string,
       options?: SWRConfiguration,
@@ -5710,14 +5762,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Get post details
-     *
-     * @tags Info
-     * @name InfoGetPost
-     * @summary Get post details
-     * @request GET:/api/posts/{id}
-     */
     mutateInfoGetPost: (
       id: string,
       data?: PostDetailModel | Promise<PostDetailModel>,
@@ -5739,25 +5783,9 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Get all posts
-     *
-     * @tags Info
-     * @name InfoGetPosts
-     * @summary Get all posts
-     * @request GET:/api/posts
-     */
     useInfoGetPosts: (options?: SWRConfiguration, doFetch: boolean = true) =>
       useSWR<PostInfoModel[], any>(doFetch ? `/api/posts` : null, options),
 
-    /**
-     * @description Get all posts
-     *
-     * @tags Info
-     * @name InfoGetPosts
-     * @summary Get all posts
-     * @request GET:/api/posts
-     */
     mutateInfoGetPosts: (
       data?: PostInfoModel[] | Promise<PostInfoModel[]>,
       options?: MutatorOptions,
@@ -5778,14 +5806,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Create Pow Captcha, valid for 5 minutes
-     *
-     * @tags Info
-     * @name InfoPowChallenge
-     * @summary Create Pow Captcha
-     * @request GET:/api/captcha/powchallenge
-     */
     useInfoPowChallenge: (
       options?: SWRConfiguration,
       doFetch: boolean = true,
@@ -5795,14 +5815,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Create Pow Captcha, valid for 5 minutes
-     *
-     * @tags Info
-     * @name InfoPowChallenge
-     * @summary Create Pow Captcha
-     * @request GET:/api/captcha/powchallenge
-     */
     mutateInfoPowChallenge: (
       data?: HashPowChallenge | Promise<HashPowChallenge>,
       options?: MutatorOptions,
@@ -5931,14 +5943,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Get basic information of a team by ID
-     *
-     * @tags Team
-     * @name TeamGetBasicInfo
-     * @summary Get team information
-     * @request GET:/api/team/{id}
-     */
     useTeamGetBasicInfo: (
       id: number,
       options?: SWRConfiguration,
@@ -5949,14 +5953,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Get basic information of a team by ID
-     *
-     * @tags Team
-     * @name TeamGetBasicInfo
-     * @summary Get team information
-     * @request GET:/api/team/{id}
-     */
     mutateTeamGetBasicInfo: (
       id: number,
       data?: TeamInfoModel | Promise<TeamInfoModel>,
@@ -5978,14 +5974,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Get basic information of a team based on user
-     *
-     * @tags Team
-     * @name TeamGetTeamsInfo
-     * @summary Get current team information
-     * @request GET:/api/team
-     */
     useTeamGetTeamsInfo: (
       options?: SWRConfiguration,
       doFetch: boolean = true,
@@ -5995,14 +5983,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Get basic information of a team based on user
-     *
-     * @tags Team
-     * @name TeamGetTeamsInfo
-     * @summary Get current team information
-     * @request GET:/api/team
-     */
     mutateTeamGetTeamsInfo: (
       data?: TeamInfoModel[] | Promise<TeamInfoModel[]>,
       options?: MutatorOptions,
@@ -6023,14 +6003,6 @@ export class Api<
         format: "json",
         ...params,
       }),
-    /**
-     * @description Get team invitation information, must be team creator
-     *
-     * @tags Team
-     * @name TeamInviteCode
-     * @summary Get invitation information
-     * @request GET:/api/team/{id}/invite
-     */
     useTeamInviteCode: (
       id: number,
       options?: SWRConfiguration,
@@ -6041,14 +6013,6 @@ export class Api<
         options,
       ),
 
-    /**
-     * @description Get team invitation information, must be team creator
-     *
-     * @tags Team
-     * @name TeamInviteCode
-     * @summary Get invitation information
-     * @request GET:/api/team/{id}/invite
-     */
     mutateTeamInviteCode: (
       id: number,
       data?: string | Promise<string>,
@@ -6175,11 +6139,11 @@ export const fetcher = async (
   args: string | [string, Record<string, unknown>],
 ) => {
   if (typeof args === "string") {
-    const response = await api.request({ path: args });
+    const response = await api.request({ path: args, format: "json" });
     return response.data;
   } else {
     const [path, query] = args;
-    const response = await api.request({ path, query });
+    const response = await api.request({ path, query, format: "json" });
     return response.data;
   }
 };

@@ -22,6 +22,7 @@
         "delete": "삭제",
         "save": "템플릿 저장"
       },
+      "flush_scoreboard": "스코어보드 새로고침",
       "hint": {
         "add": "힌트 추가"
       },
@@ -32,8 +33,11 @@
       "test_container": {
         "create": "생성",
         "destroy": "삭제"
-      },
-      "update_accept_count": "문제 풀이 수 업데이트"
+      }
+    },
+    "divisions": {
+      "edit": "디비전을 편집",
+      "new": "새 디비전"
     },
     "games": {
       "challenges": {
@@ -43,6 +47,8 @@
       },
       "copy_public_key": "공개키 복사",
       "delete": "삭제",
+      "export": "게임 내보내기",
+      "import": "게임 가져오기",
       "new": "새 게임"
     },
     "notices": {
@@ -106,6 +112,10 @@
           "description": "0.1 CPU 코어 개수",
           "label": "CPU 제한 (단위: 0.1 CPU)"
         },
+        "deadline": {
+          "label": "마감 시간",
+          "placeholder": "마감 없음"
+        },
         "delete": "{{name}} 챌린지를 삭제하시겠습니까?",
         "description": "설명",
         "difficulty": "난이도",
@@ -116,7 +126,7 @@
         },
         "enable": "{{name}} 챌린지를 활성화 하시겠습니까?",
         "flag": {
-          "create": "한 줄에 한 플래그씩 설정할 수 있습니다.<br />각 문제에 여러 플래그를 설정할 수 있습니다. ",
+          "create": "한 줄에 한 플래그씩 설정할 수 있습니다.<br/>각 문제에 여러 플래그를 설정할 수 있습니다. ",
           "delete": "정말로 플래그를 삭제하시겠습니까?",
           "empty": {
             "description": "오른쪽 위에서 플래그를 추가해주세요.",
@@ -145,6 +155,15 @@
           "description": "최소 점수: {{min_score}} 점",
           "label": "최소 점수 비율"
         },
+        "network_mode": {
+          "description": "공용 네트워크 액세스",
+          "label": "네트워크 모드",
+          "modes": {
+            "custom": "사용자 지정",
+            "isolated": "격리됨",
+            "open": "공개"
+          }
+        },
         "score": "점수",
         "service_port": {
           "description": "컨테이너 포트 정보",
@@ -170,9 +189,74 @@
           "label": "분야"
         }
       },
+      "divisions": {
+        "default_permission_label": "기본 권한",
+        "delete_confirm": "디비전 {{name}}을(를) 삭제할까요?",
+        "empty": {
+          "description": "새 디비전을 눌러 첫 디비전을 생성하세요",
+          "title": "아직 디비전이 없습니다"
+        },
+        "form": {
+          "challenge_overrides": {
+            "description": "권한을 재정의할 챌린지를 선택하세요",
+            "label": "챌린지 권한 재정의",
+            "placeholder": "재정의할 챌린지를 검색"
+          },
+          "default_permissions": {
+            "description": "이 디비전에 속한 팀에 기본으로 적용될 권한",
+            "label": "기본 권한"
+          },
+          "invite_code": {
+            "description": "게임 수준의 초대 코드를 덮어씁니다",
+            "label": "초대 코드"
+          },
+          "name": {
+            "description": "디비전의 이름입니다.",
+            "label": "디비전 이름"
+          }
+        },
+        "no_permission": "부여된 권한이 없습니다",
+        "override_label": "챌린지 권한 재정의",
+        "permissions": {
+          "affect_dynamic_score": {
+            "description": "동적 점수 계산에 영향",
+            "label": "동적 점수 영향"
+          },
+          "all": "모든 권한",
+          "get_blood": {
+            "description": "선혈 보너스를 받아 점수를 얻을 수 있도록 허용",
+            "label": "선혈 보너스"
+          },
+          "get_score": {
+            "description": "챌린지로 점수를 획득할 수 있도록 허용",
+            "label": "점수 획득"
+          },
+          "join_game": {
+            "description": "이 디비전의 사용자가 게임에 참여하도록 허용",
+            "label": "게임 참여"
+          },
+          "rank_overall": {
+            "description": "전체 순위표에 표시되도록 허용",
+            "label": "전체 순위"
+          },
+          "require_review": {
+            "description": "팀 등록 시 수동 승인 필요",
+            "label": "승인 필요"
+          },
+          "submit_flags": {
+            "description": "플래그 제출을 허용",
+            "label": "플래그 제출"
+          },
+          "view_challenge": {
+            "description": "챌린지 설명을 볼 수 있도록 허용",
+            "label": "챌린지 보기"
+          }
+        },
+        "unknown_challenge": "챌린지 #{{id}}"
+      },
       "info": {
         "accept_without_review": {
-          "description": "팀 가입 이후 승인됩니다.",
+          "description": "부서에 의해 재정의됨",
           "label": "검토 없이 수락"
         },
         "container_limit": {
@@ -188,8 +272,9 @@
         "end_date": "종료 날짜",
         "end_time": "종료 시간",
         "invite_code": {
-          "description": "초대 코드가 없을 경우 빈 칸으로 두세요.",
-          "label": "초대 코드"
+          "description": "부문에 의해 덮어씌워질 수 있습니다",
+          "label": "초대 코드",
+          "placeholder": "비활성화하려면 빈 칸으로 두세요"
         },
         "member_limit": {
           "description": "0은 팀 멤버 수 제한이 없음을 의미합니다.",
@@ -235,6 +320,7 @@
         },
         "participation": {
           "joined": "참가됨",
+          "no_division": "디비전 없음",
           "not_joined": "가입되지 않음",
           "stats": "{{count}}/{{total}} 가입함",
           "update": "팀의 상태를 \"{{status}}\"로 변경하시겠습니까?"
@@ -403,8 +489,21 @@
         "updated": "문제가 업데이트 되었습니다."
       },
       "created": "게임이 생성되었습니다.",
+      "divisions": {
+        "created": "디비전이 생성되었습니다",
+        "deleted": "디비전이 삭제되었습니다",
+        "invite_copied": "초대 코드가 클립보드에 복사되었습니다",
+        "updated": "디비전이 업데이트되었습니다"
+      },
+      "export": {
+        "exported": "게임이 성공적으로 내보내졌습니다",
+        "exporting": "게임 내보내는 중..."
+      },
+      "import": {
+        "imported": "게임이 성공적으로 가져와졌습니다",
+        "importing": "게임 가져오는 중..."
+      },
       "info": {
-        "accept_count_updated": "문제 풀이 수가 업데이트 되었습니다.",
         "deleted": "게임이 삭제되었습니다",
         "info_updated": "게임이 업데이트 되었습니다.",
         "poster": {
@@ -412,7 +511,8 @@
           "uploaded": "포스터가 업로드되었습니다.",
           "uploading": "포스터 업로드 중..."
         },
-        "public_key_copied": "공개키가 클립보드에 복사되었습니다."
+        "public_key_copied": "공개키가 클립보드에 복사되었습니다.",
+        "scoreboard_flushed": "스코어보드 캐시를 초기화했습니다."
       },
       "instances": {
         "created": "인스턴스가 생성되었습니다.",
@@ -460,7 +560,7 @@
           }
         }
       },
-      "divisions": "부문을 추가하시려면 입력하세요.",
+      "divisions": "디비전 이름 입력",
       "participation": {
         "bio": "(이력 없음)",
         "team": "(이름 없음)"
@@ -496,6 +596,7 @@
   "tab": {
     "games": {
       "challenges": "문제",
+      "divisions": "디비전",
       "index": "게임",
       "info": "정보",
       "notices": "공지사항",

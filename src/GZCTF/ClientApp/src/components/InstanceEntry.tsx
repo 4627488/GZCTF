@@ -14,7 +14,7 @@ import { Icon } from '@mdi/react'
 import { WsrxState } from '@xdsec/wsrx'
 import dayjs from 'dayjs'
 import duration from 'dayjs/plugin/duration'
-import { FC, useEffect, useState } from 'react'
+import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HandleWsrxError, useWsrx } from '@Components/WsrxProvider'
 import { getProxyUrl as getProxyEntry } from '@Utils/Shared'
@@ -22,7 +22,6 @@ import { useConfig } from '@Hooks/useConfig'
 import { ClientFlagContext, ContainerPortMappingType } from '@Api'
 import classes from '@Styles/InstanceEntry.module.css'
 import misc from '@Styles/Misc.module.css'
-import tooltipClasses from '@Styles/Tooltip.module.css'
 
 dayjs.extend(duration)
 
@@ -47,6 +46,8 @@ const Countdown: FC<CountdownProps> = (props) => {
   const { time, onTimeout, extendEnabled, enableExtend } = props
   const { config } = useConfig()
   const [now, setNow] = useState(dayjs())
+  // latch that is never rendered, so a ref is enough
+  const timeoutExecuted = useRef(false)
   const end = time ? dayjs(time) : now.add(config.defaultLifetime ?? 120, 'minutes')
 
   const countdown = dayjs.duration(end.diff(now))
@@ -59,8 +60,17 @@ const Countdown: FC<CountdownProps> = (props) => {
 
   useEffect(() => {
     if (!extendEnabled && config.renewalWindow && countdown.asMinutes() < config.renewalWindow) enableExtend()
-    if (onTimeout && countdown.asSeconds() <= 0) onTimeout()
-  }, [countdown, config.renewalWindow])
+
+    const isExpired = countdown.asSeconds() <= 0
+    if (isExpired && !timeoutExecuted.current && onTimeout) {
+      timeoutExecuted.current = true
+      onTimeout()
+    }
+
+    if (!isExpired && timeoutExecuted.current) {
+      timeoutExecuted.current = false
+    }
+  }, [countdown, config.renewalWindow, onTimeout])
 
   return (
     <Text span fw="bold">
@@ -77,7 +87,8 @@ export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
   const clipBoard = useClipboard()
 
   const [forceShowOriginal, setForceShowOriginal] = useState(false)
-  const [withContainer, setWithContainer] = useState(!!context.instanceEntry)
+  // purely derived from the current context
+  const withContainer = !!context.instanceEntry
 
   const instanceEntry = context.instanceEntry ?? ''
   const isPlatformProxy =
@@ -101,7 +112,6 @@ export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
   }, 100)
 
   useEffect(() => {
-    setWithContainer(!!context.instanceEntry)
     const countdown = dayjs.duration(dayjs(context.closeTime ?? 0).diff(dayjs()))
     setCanExtend(countdown.asMinutes() < (config.renewalWindow ?? 10))
   }, [context, config.renewalWindow])
@@ -234,19 +244,18 @@ export const InstanceEntry: FC<InstanceEntryProps> = (props) => {
                     : t('challenge.button.instance.show.original')
                 }
                 withArrow
-                classNames={tooltipClasses}
               >
                 <ActionIcon onClick={() => setForceShowOriginal((prev) => !prev)}>
                   <Icon path={mdiTransitConnectionVariant} size={1} />
                 </ActionIcon>
               </Tooltip>
             )}
-            <Tooltip label={t('common.button.copy')} withArrow classNames={tooltipClasses}>
+            <Tooltip label={t('common.button.copy')} withArrow>
               <ActionIcon onClick={onCopyEntry}>
                 <Icon path={mdiContentCopy} size={1} />
               </ActionIcon>
             </Tooltip>
-            <Tooltip label={t('challenge.content.instance.open.web')} withArrow classNames={tooltipClasses}>
+            <Tooltip label={t('challenge.content.instance.open.web')} withArrow>
               <ActionIcon
                 disabled={entryIsWss}
                 component="a"

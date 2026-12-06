@@ -22,6 +22,7 @@
         "delete": "Xóa",
         "save": "Lưu Bản mẫu"
       },
+      "flush_scoreboard": "Làm mới bảng điểm",
       "hint": {
         "add": "Thêm gợi ý"
       },
@@ -32,8 +33,11 @@
       "test_container": {
         "create": "Tạo",
         "destroy": "Phá hủy"
-      },
-      "update_accept_count": "Cập nhật bộ đếm AC"
+      }
+    },
+    "divisions": {
+      "edit": "Chỉnh sửa Bảng",
+      "new": "Bảng mới"
     },
     "games": {
       "challenges": {
@@ -43,6 +47,8 @@
       },
       "copy_public_key": "Sao chép Khóa Công khai",
       "delete": "Xóa",
+      "export": "Xuất Trò chơi",
+      "import": "Nhập Trò chơi",
       "new": "Trò chơi Mới"
     },
     "notices": {
@@ -106,6 +112,10 @@
           "description": "Bội của 0.1 CPU",
           "label": "CPU Limit (0.1 CPUs)"
         },
+        "deadline": {
+          "label": "Hạn chót",
+          "placeholder": "Không có hạn chót"
+        },
         "delete": "Bạn có chắc chắn muốn xóa thử thách {{name}} không?",
         "description": "Mô tả",
         "difficulty": "Độ khó",
@@ -116,7 +126,7 @@
         },
         "enable": "Bạn có chắc chắn muốn kích hoạt thử thách {{name}} không?",
         "flag": {
-          "create": "Tạo flag. Nhiều flag ngăn cách với nhau bằng dấu xuống dòng, mỗi flag một dòng.<br /> Mỗi thử thách có thể có nhiều flag, miễn là flag đó đã được cấu hình.",
+          "create": "Tạo flag. Nhiều flag ngăn cách với nhau bằng dấu xuống dòng, mỗi flag một dòng.<br/> Mỗi thử thách có thể có nhiều flag, miễn là flag đó đã được cấu hình.",
           "delete": "Bạn có chắc chắn muốn xóa flag này?",
           "empty": {
             "description": "Xin hãy thêm flag thông qua góc phía trên bên phải",
@@ -145,6 +155,15 @@
           "description": "Điểm tối thiểu: {{min_score}} pts",
           "label": "Tỉ lệ Điểm Tối thiểu"
         },
+        "network_mode": {
+          "description": "Truy cập mạng công khai",
+          "label": "Chế độ mạng",
+          "modes": {
+            "custom": "Tùy chỉnh",
+            "isolated": "Cách ly",
+            "open": "Mở"
+          }
+        },
         "score": "Điểm",
         "service_port": {
           "description": "Cổng dịch vụ của container.",
@@ -170,9 +189,74 @@
           "label": "Loại"
         }
       },
+      "divisions": {
+        "default_permission_label": "Quyền mặc định",
+        "delete_confirm": "Xóa bảng {{name}}?",
+        "empty": {
+          "description": "Nhấn \"Bảng mới\" để tạo bảng đầu tiên",
+          "title": "Chưa có bảng nào"
+        },
+        "form": {
+          "challenge_overrides": {
+            "description": "Chọn thử thách muốn ghi đè quyền",
+            "label": "Ghi đè thử thách",
+            "placeholder": "Tìm thử thách để ghi đè quyền"
+          },
+          "default_permissions": {
+            "description": "Quyền mặc định áp dụng cho các đội trong bảng này",
+            "label": "Quyền mặc định"
+          },
+          "invite_code": {
+            "description": "Ghi đè mã mời ở cấp trò chơi",
+            "label": "Mã mời"
+          },
+          "name": {
+            "description": "Tên của bảng.",
+            "label": "Tên bảng"
+          }
+        },
+        "no_permission": "Không có quyền nào được gán",
+        "override_label": "Ghi đè thử thách",
+        "permissions": {
+          "affect_dynamic_score": {
+            "description": "Ảnh hưởng tính toán điểm động",
+            "label": "Ảnh hưởng điểm động"
+          },
+          "all": "Tất cả quyền",
+          "get_blood": {
+            "description": "Cho phép nhận điểm thưởng blood",
+            "label": "Thưởng Blood"
+          },
+          "get_score": {
+            "description": "Cho phép ghi điểm cho thử thách",
+            "label": "Nhận điểm"
+          },
+          "join_game": {
+            "description": "Cho phép người trong bảng này tham gia trò chơi",
+            "label": "Tham gia trò chơi"
+          },
+          "rank_overall": {
+            "description": "Cho phép hiển thị trên bảng xếp hạng tổng",
+            "label": "Bảng xếp hạng tổng"
+          },
+          "require_review": {
+            "description": "Đăng ký đội yêu cầu phê duyệt thủ công",
+            "label": "Yêu cầu xét duyệt"
+          },
+          "submit_flags": {
+            "description": "Cho phép gửi flag",
+            "label": "Nộp flag"
+          },
+          "view_challenge": {
+            "description": "Cho phép xem mô tả thử thách",
+            "label": "Xem thử thách"
+          }
+        },
+        "unknown_challenge": "Thử thách #{{id}}"
+      },
       "info": {
         "accept_without_review": {
-          "description": "Chấp nhận ngay sau khi đăng ký đội.",
+          "description": "Bị ghi đè bởi các bộ phận",
           "label": "Tự động duyệt đội"
         },
         "container_limit": {
@@ -188,8 +272,9 @@
         "end_date": "Ngày kết thúc.",
         "end_time": "Thời gian kết thúc.",
         "invite_code": {
-          "description": "Để trống nếu không có mã mời.",
-          "label": "Mã mời."
+          "description": "Có thể bị ghi đè bởi các bảng",
+          "label": "Mã mời.",
+          "placeholder": "Để trống để tắt"
         },
         "member_limit": {
           "description": "Đặt 0 để không giới hạn số thành viên",
@@ -235,6 +320,7 @@
         },
         "participation": {
           "joined": "Đã tham gia.",
+          "no_division": "Không có bảng",
           "not_joined": "Chưa đăng ký.",
           "stats": "{{count}}/{{total}} đã tham gia.",
           "update": "Đặt trạng thái của đội này thành: \"{{status}}\"?"
@@ -403,8 +489,21 @@
         "updated": "Thử thách đã được cập nhật."
       },
       "created": "Trò chơi đã được tạo.",
+      "divisions": {
+        "created": "Bảng đã được tạo.",
+        "deleted": "Bảng đã bị xóa.",
+        "invite_copied": "Mã mời đã được sao chép vào bộ nhớ tạm.",
+        "updated": "Bảng đã được cập nhật."
+      },
+      "export": {
+        "exported": "Trò chơi đã được xuất thành công",
+        "exporting": "Đang xuất trò chơi..."
+      },
+      "import": {
+        "imported": "Trò chơi đã được nhập thành công",
+        "importing": "Đang nhập trò chơi..."
+      },
       "info": {
-        "accept_count_updated": "AC counter đã được cập nhật.",
         "deleted": "Trò chơi đã bị xóa.",
         "info_updated": "Trò chơi đã được cập nhật.",
         "poster": {
@@ -412,7 +511,8 @@
           "uploaded": "Poster đã được tải lên thành công.",
           "uploading": "Đang tải lên Poster..."
         },
-        "public_key_copied": "Public key đã được sao chép vào clipboard."
+        "public_key_copied": "Public key đã được sao chép vào clipboard.",
+        "scoreboard_flushed": "Bộ nhớ đệm bảng điểm đã được làm mới."
       },
       "instances": {
         "created": "Instance đã được tạo.",
@@ -496,6 +596,7 @@
   "tab": {
     "games": {
       "challenges": "Thử thách",
+      "divisions": "Bảng",
       "index": "Trò chơi",
       "info": "Thông tin",
       "notices": "Thông báo",

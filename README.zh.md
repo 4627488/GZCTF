@@ -9,6 +9,7 @@
 ![version](https://img.shields.io/github/v/release/GZTimeWalker/GZCTF?include_prereleases&label=version)
 ![license](https://img.shields.io/github/license/GZTimeWalker/GZCTF?color=FF5531)
 [![Crowdin](https://badges.crowdin.net/gzctf/localized.svg)](https://crowdin.com/project/gzctf)
+[![codecov](https://codecov.io/gh/GZTimeWalker/GZCTF/branch/develop/graph/badge.svg)](https://codecov.io/gh/GZTimeWalker/GZCTF)
 
 [![Telegram Group](https://img.shields.io/endpoint?color=blue&url=https%3A%2F%2Ftg.sumanjay.workers.dev%2Fgzctf)](https://telegram.dog/gzctf)
 [![QQ Group](https://img.shields.io/badge/QQ%20Group-903244818-blue)](https://jq.qq.com/?_wv=1027&k=muSqhF9x)
@@ -26,7 +27,7 @@ GZ::CTF 是一个基于 ASP.NET Core 的开源 CTF 平台。
 >
 > **升级和迁移注意事项：**
 >
-> 1. 如需升级平台，只需拉取最新的镜像并重新启动，数据库迁移会自动进行。
+> 1. 如需升级平台，只需拉取最新的镜像并重新启动，数据库迁移会自动进行。镜像仅发布于 Docker Hub（`gztime/gzctf`）和 GitHub Container Registry（`ghcr.io/gztimewalker/gzctf/gzctf`）。
 > 2. 一般情况下，不支持 **降级** 操作，时间跨度过大的版本升级可能会导致数据不兼容，请做好数据备份。
 > 3. 升级后可能会有新的配置项和文件结构变更，建议查看官方文档或咨询社区。
 > 4. 如迁移到其他分支项目，请注意数据库结构是否存在变更，**变更后的数据库不支持回退到原始版本**。
@@ -68,7 +69,7 @@ GZ::CTF 是一个基于 ASP.NET Core 的开源 CTF 平台。
 - 比赛期间裁判监控、提交和主要事件日志
 - 题目流量 **TCP over WebSocket 代理转发**、可配置流量捕获
 - 基于 Redis 的集群缓存、基于 PGSQL 的数据库存储后端
-- 支持本地文件系统和 **对象存储 (MinIO, S3 等)** 作为文件存储后端
+- 支持本地文件系统和 **对象存储 (RustFS, S3 等)** 作为文件存储后端
 - 支持暗黑模式、多国语言、自定义主题颜色
 - 支持 **网站页脚**、**网站图标** 和 **HTML 描述** 的自定义，以提升 SEO
 - 全局配置项自定义、平台标题、备案信息
@@ -112,6 +113,7 @@ GZ::CTF 是一个基于 ASP.NET Core 的开源 CTF 平台。
 ![admin.challenge.flags.webp](assets/images/admin.challenge.flags.webp)
 ![admin.game.info.webp](assets/images/admin.game.info.webp)
 ![admin.game.review.webp](assets/images/admin.game.review.webp)
+![admin.game.divisions.webp](assets/images/admin.game.divisions.webp)
 ![admin.teams.webp](assets/images/admin.teams.webp)
 ![admin.instances.webp](assets/images/admin.instances.webp)
 ![monitor.game.events.webp](assets/images/monitor.game.events.webp)
@@ -163,6 +165,7 @@ GZ::CTF 是一个基于 ASP.NET Core 的开源 CTF 平台。
 - **成都理工大学第四届/第五届信安大挑战 DinoCTF**
 - **重庆邮电大学 2024 年红岩杯信息安全竞赛 RedrockCTF**
 - **重庆安全技术职业学院 2024 年“先锋杯”网络安全技能竞赛 WAXFCTF**
+- **许昌学院 2025年第三届 “琢光杯”信息安全竞赛 ZGCTF**
 
 _排名不分先后，欢迎提交 PR 进行补充。_
 

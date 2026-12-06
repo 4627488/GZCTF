@@ -9,6 +9,7 @@
 ![version](https://img.shields.io/github/v/release/GZTimeWalker/GZCTF?include_prereleases&label=version)
 ![license](https://img.shields.io/github/license/GZTimeWalker/GZCTF?color=FF5531)
 [![Crowdin](https://badges.crowdin.net/gzctf/localized.svg)](https://crowdin.com/project/gzctf)
+[![codecov](https://codecov.io/gh/GZTimeWalker/GZCTF/branch/develop/graph/badge.svg)](https://codecov.io/gh/GZTimeWalker/GZCTF)
 
 [![Telegram Group](https://img.shields.io/endpoint?color=blue&url=https%3A%2F%2Ftg.sumanjay.workers.dev%2Fgzctf)](https://telegram.dog/gzctf)
 [![QQ Group](https://img.shields.io/badge/QQ%20Group-903244818-blue)](https://jq.qq.com/?_wv=1027&k=muSqhF9x)
@@ -26,7 +27,7 @@ GZ::CTF is an open source CTF platform based on ASP.NET Core.
 >
 > **Upgrade and migration considerations:**
 >
-> 1. To upgrade the platform, simply pull the latest image and restart, and the database migration will be performed automatically.
+> 1. To upgrade the platform, simply pull the latest image and restart, and the database migration will be performed automatically. Images are published only to Docker Hub (`gztime/gzctf`) and GitHub Container Registry (`ghcr.io/gztimewalker/gzctf/gzctf`).
 > 2. In general, **downgrade** operations are not supported. Upgrading versions with a large time span may result in data incompatibility, so **please make sure to back up your data**.
 > 3. After the upgrade, there may be new configuration items and changes in file structure. It is recommended to consult the official documentation or the community.
 > 4. If you are migrating to another branch project, please pay attention to whether the database structure has changed. **The database after the change does not support rollback to the original version**.
@@ -68,7 +69,7 @@ GZ::CTF is an open source CTF platform based on ASP.NET Core.
 - Monitor submissions and major event logs during the competition
 - Challenges traffic forwarding based on **TCP over WebSocket proxy**, configurable traffic capture
 - Cluster cache based on Redis, database storage backend based on PGSQL
-- Storage backend based on local disk and **object storage (MinIO, S3, etc.)**
+- Storage backend based on local disk and **object storage (RustFS, S3, etc.)**
 - Customizable global configuration, platform title, record information
 - Support for **dark mode**, multiple languages, and custom themes
 - Customizable **website footer**, **website favicon**, and **html description** for SEO
@@ -112,6 +113,7 @@ If you are interested in contributing to the translation, please refer to the [C
 ![admin.challenge.flags.webp](assets/images/admin.challenge.flags.webp)
 ![admin.game.info.webp](assets/images/admin.game.info.webp)
 ![admin.game.review.webp](assets/images/admin.game.review.webp)
+![admin.game.divisions.webp](assets/images/admin.game.divisions.webp)
 ![admin.teams.webp](assets/images/admin.teams.webp)
 ![admin.instances.webp](assets/images/admin.instances.webp)
 ![monitor.game.events.webp](assets/images/monitor.game.events.webp)
@@ -163,6 +165,7 @@ Some event organizers have already chosen GZCTF and successfully completed their
 - **DinoCTF: The 4th & 5th Information Security Competition of Chengdu University of Technology**
 - **RedrockCTF 2024：Information Security Novice Competition of Chongqing University Of Posts And Telecommunications**
 - **WAXFCTF 2024：Chongqing Vocational Institute of Safety Technology "Pioneer Cup" Cybersecurity Skills Competition**
+- **ZGCTF 2025：College of XuChang The 3rd "Zhuoguang Cup" Information Security Competition** 
 
 _These list is not in any particular order, and PRs are welcome for additions._
 

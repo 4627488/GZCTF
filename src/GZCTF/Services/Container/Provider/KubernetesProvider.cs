@@ -10,27 +10,25 @@ namespace GZCTF.Services.Container.Provider;
 public class KubernetesMetadata : ContainerProviderMetadata
 {
     /// <summary>
-    /// 容器注册表鉴权 Secret 名称
+    /// The secret names for registry authentication
     /// </summary>
     public RegistrySet<string> AuthSecretNames { get; set; } = new();
 
     /// <summary>
-    /// K8s 集群 Host IP
+    /// Host IP address
     /// </summary>
     public string HostIp { get; set; } = string.Empty;
 
     /// <summary>
-    /// K8s 配置
+    /// Kubernetes Configuration
     /// </summary>
     public KubernetesConfig Config { get; set; } = new();
 }
 
 public class KubernetesProvider : IContainerProvider<Kubernetes, KubernetesMetadata>
 {
-    const string NetworkPolicy = "gzctf-policy";
-
-    readonly Kubernetes _kubernetesClient;
-    readonly KubernetesMetadata _kubernetesMetadata;
+    private readonly Kubernetes _kubernetesClient;
+    private readonly KubernetesMetadata _kubernetesMetadata;
 
     public KubernetesProvider(IOptions<RegistrySet<RegistryConfig>> registries, IOptions<ContainerProvider> options,
         ILogger<KubernetesProvider> logger)
@@ -44,7 +42,8 @@ public class KubernetesProvider : IContainerProvider<Kubernetes, KubernetesMetad
 
         KubernetesClientConfiguration config;
 
-        if (File.Exists(_kubernetesMetadata.Config.KubeConfig))
+        if (!string.IsNullOrWhiteSpace(_kubernetesMetadata.Config.KubeConfig) &&
+            File.Exists(_kubernetesMetadata.Config.KubeConfig))
         {
             config = KubernetesClientConfiguration.BuildConfigFromConfigFile(_kubernetesMetadata.Config.KubeConfig);
         }
@@ -61,7 +60,6 @@ public class KubernetesProvider : IContainerProvider<Kubernetes, KubernetesMetad
         }
 
         _kubernetesMetadata.HostIp = new Uri(config.Host).Host;
-
         _kubernetesClient = new Kubernetes(config);
 
         try
@@ -85,49 +83,103 @@ public class KubernetesProvider : IContainerProvider<Kubernetes, KubernetesMetad
 
     public KubernetesMetadata GetMetadata() => _kubernetesMetadata;
 
-    void InitKubernetes(RegistrySet<RegistryConfig> registries)
+    private void InitKubernetes(RegistrySet<RegistryConfig> registries)
     {
         if (_kubernetesClient.CoreV1.ListNamespace().Items
             .All(ns => ns.Metadata.Name != _kubernetesMetadata.Config.Namespace))
             _kubernetesClient.CoreV1.CreateNamespace(
                 new() { Metadata = new() { Name = _kubernetesMetadata.Config.Namespace } });
 
-        // skip if policy exists, which can be configured by admin outside GZCTF
-        if (_kubernetesClient.NetworkingV1.ListNamespacedNetworkPolicy(_kubernetesMetadata.Config.Namespace).Items
-            .All(np => np.Metadata.Name != NetworkPolicy))
-            _kubernetesClient.NetworkingV1.CreateNamespacedNetworkPolicy(new()
-            {
-                Metadata = new() { Name = NetworkPolicy },
-                Spec = new()
-                {
-                    PodSelector = new(),
-                    PolicyTypes = ["Egress"],
-                    Egress =
-                    [
-                        new V1NetworkPolicyEgressRule
-                        {
-                            To =
-                            [
-                                new V1NetworkPolicyPeer
-                                {
-                                    IpBlock = new()
-                                    {
-                                        Cidr = "0.0.0.0/0",
-                                        Except = _kubernetesMetadata.Config.AllowCidr ?? ["10.0.0.0/8"]
-                                    }
-                                }
-                            ]
-                        }
-                    ]
-                }
-            }, _kubernetesMetadata.Config.Namespace);
+        // create network policies (replace if exists)
+        EnsureNetworkPolicy(OpenNetworkPolicy);
+        EnsureNetworkPolicy(IsolatedNetworkPolicy);
 
         // create auth secrets for registries
-        foreach (KeyValuePair<string, RegistryConfig> registry in registries.Where(registry => registry.Value.Valid))
+        foreach (var registry in registries.Where(registry => registry.Value.Valid))
             InsertRegistrySecret(registry.Key, registry.Value);
     }
 
-    void InsertRegistrySecret(string address, RegistryConfig registry)
+    private void EnsureNetworkPolicy(V1NetworkPolicy policy)
+    {
+        var policyName = policy.Metadata.Name;
+        try
+        {
+            _kubernetesClient.NetworkingV1.ReplaceNamespacedNetworkPolicy(policy, policyName,
+                _kubernetesMetadata.Config.Namespace);
+        }
+        catch
+        {
+            _kubernetesClient.NetworkingV1.CreateNamespacedNetworkPolicy(policy, _kubernetesMetadata.Config.Namespace);
+        }
+    }
+
+    private const string IsolatedNetworkPolicyName = "gzctf-network-isolated";
+    private const string OpenNetworkPolicyName = "gzctf-network-open";
+
+    /// <summary>
+    /// Isolated Network Policy
+    /// </summary>
+    /// <remarks>
+    ///  Blocks all outbound traffic.
+    /// </remarks>
+    private static readonly V1NetworkPolicy IsolatedNetworkPolicy = new()
+    {
+        Metadata = new V1ObjectMeta { Name = IsolatedNetworkPolicyName, },
+        Spec = new V1NetworkPolicySpec
+        {
+            PodSelector = new V1LabelSelector
+            {
+                MatchLabels = new Dictionary<string, string>
+                {
+                    ["gzctf.gzti.me/NetworkMode"] = nameof(NetworkMode.Isolated).ToLowerInvariant()
+                }
+            },
+            PolicyTypes = ["Egress"],
+            Egress = []
+        }
+    };
+
+    /// <summary>
+    ///  Open Network Policy
+    /// </summary>
+    /// <remarks>
+    ///  Allows all outbound traffic except to the specified CIDR blocks in the Kubernetes configuration.
+    /// </remarks>
+    private V1NetworkPolicy OpenNetworkPolicy =>
+        new()
+        {
+            Metadata = new() { Name = OpenNetworkPolicyName },
+            Spec = new()
+            {
+                PodSelector = new V1LabelSelector
+                {
+                    MatchLabels = new Dictionary<string, string>
+                    {
+                        ["gzctf.gzti.me/NetworkMode"] = nameof(NetworkMode.Open).ToLowerInvariant()
+                    }
+                },
+                PolicyTypes = ["Egress"],
+                Egress =
+                [
+                    new V1NetworkPolicyEgressRule
+                    {
+                        To =
+                        [
+                            new V1NetworkPolicyPeer
+                            {
+                                IpBlock = new()
+                                {
+                                    Cidr = "0.0.0.0/0",
+                                    Except = _kubernetesMetadata.Config.AllowCidr ?? ["10.0.0.0/8"]
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+        };
+
+    private void InsertRegistrySecret(string address, RegistryConfig registry)
     {
         var padding = $"GZCTF@{registry.UserName}@{address}".ToMD5String();
         var secretName = $"{registry.UserName}-{padding}".ToValidRFC1123String("secret");

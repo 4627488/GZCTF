@@ -8,7 +8,12 @@ public class ProfileUserInfoModel
     /// <summary>
     /// User ID
     /// </summary>
-    public Guid? UserId { get; set; }
+    public Guid UserId { get; set; }
+
+    /// <summary>
+    /// User role
+    /// </summary>
+    public Role Role { get; set; }
 
     /// <summary>
     /// Username
@@ -44,11 +49,6 @@ public class ProfileUserInfoModel
     /// Avatar URL
     /// </summary>
     public string? Avatar { get; set; }
-
-    /// <summary>
-    /// User role
-    /// </summary>
-    public Role? Role { get; set; }
 
     internal static ProfileUserInfoModel FromUserInfo(UserInfo user) =>
         new()

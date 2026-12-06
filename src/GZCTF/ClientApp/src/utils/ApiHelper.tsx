@@ -22,19 +22,39 @@ export const handleAxiosError = async (err: unknown) => {
     }
     return err.message
   } else {
-    return err
+    return String(err)
   }
 }
 
 const openAxiosBlobResponse = (res: AxiosResponse, downloadFilename?: string) => {
   if (res.data instanceof Blob) {
     const blobURL = window.URL.createObjectURL(res.data)
+    const contentDisposition = res.headers['content-disposition']
+
+    const extractFilename = (header: string): string | undefined => {
+      const filenameStarMatch = header.match(/filename\*=UTF-8''([^;]+)/i)
+      if (filenameStarMatch) {
+        return decodeURIComponent(filenameStarMatch[1])
+      }
+      const filenameMatch = header.match(/filename="?([^";]+)"?/)
+      if (filenameMatch) {
+        return filenameMatch[1]
+      }
+      return undefined
+    }
+
+    if (!downloadFilename && contentDisposition) {
+      downloadFilename = extractFilename(contentDisposition)
+    }
+
     const anchor = document.createElement('a')
     anchor.style.display = 'none'
     anchor.href = blobURL
+
     if (downloadFilename) {
       anchor.download = downloadFilename
     }
+
     document.body.appendChild(anchor)
     anchor.click()
     window.setTimeout(() => {
@@ -48,9 +68,9 @@ const openAxiosBlobResponse = (res: AxiosResponse, downloadFilename?: string) =>
 
 export const downloadBlob = async (
   promise: Promise<AxiosResponse>,
-  filename: string | undefined,
   setDisabled: (value: React.SetStateAction<boolean>) => void,
-  t: (key: string) => string
+  t: (key: string) => string,
+  filename?: string
 ) => {
   setDisabled(true)
 

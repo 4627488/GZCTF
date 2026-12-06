@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using Serilog;
 using Serilog.Configuration;
 using Serilog.Core;
@@ -8,19 +9,21 @@ namespace GZCTF.Extensions;
 
 public static class DatabaseSinkExtension
 {
-    public static LoggerConfiguration Database(this LoggerSinkConfiguration loggerConfiguration,
-        IServiceProvider serviceProvider) =>
-        loggerConfiguration.Sink(new DatabaseSink(serviceProvider), LogEventLevel.Information);
+    extension(LoggerSinkConfiguration loggerConfiguration)
+    {
+        public LoggerConfiguration Database(IServiceProvider serviceProvider) =>
+            loggerConfiguration.Sink(new DatabaseSink(serviceProvider), LogEventLevel.Information);
+    }
 }
 
 public class DatabaseSink : ILogEventSink, IDisposable
 {
-    readonly ConcurrentQueue<LogModel> _logBuffer = [];
-    readonly AsyncManualResetEvent _resetEvent = new();
-    readonly IServiceProvider _serviceProvider;
-    readonly CancellationTokenSource _tokenSource = new();
+    private readonly ConcurrentQueue<LogModel> _logBuffer = [];
+    private readonly AsyncManualResetEvent _resetEvent = new();
+    private readonly IServiceProvider _serviceProvider;
+    private readonly CancellationTokenSource _tokenSource = new();
 
-    DateTimeOffset _lastFlushTime = DateTimeOffset.FromUnixTimeSeconds(0);
+    private DateTimeOffset _lastFlushTime = DateTimeOffset.FromUnixTimeSeconds(0);
 
     public DatabaseSink(IServiceProvider serviceProvider)
     {
@@ -42,7 +45,7 @@ public class DatabaseSink : ILogEventSink, IDisposable
         _resetEvent.Set();
     }
 
-    static LogModel ToLogModel(LogEvent logEvent)
+    private static LogModel ToLogModel(LogEvent logEvent)
     {
         logEvent.Properties.TryGetValue("UserName", out var userName);
         logEvent.Properties.TryGetValue("SourceContext", out var sourceContext);
@@ -54,15 +57,17 @@ public class DatabaseSink : ILogEventSink, IDisposable
             TimeUtc = logEvent.Timestamp.ToUniversalTime(),
             Level = logEvent.Level.ToString(),
             Message = logEvent.RenderMessageWithExceptions(),
-            UserName = LogHelper.GetStringValue(userName, "Anonymous"),
-            Logger = LogHelper.GetStringValue(sourceContext, "Unknown"),
-            RemoteIP = LogHelper.GetStringValue(ip),
-            Status = logEvent.Exception is null ? LogHelper.GetStringValue(status) : nameof(TaskStatus.Failed),
+            UserName = LogHelper.GetLogPropertyValue(userName, "Anonymous"),
+            Logger = LogHelper.GetLogPropertyValue<string>(sourceContext, "Unknown") ?? string.Empty,
+            RemoteIP = LogHelper.GetLogPropertyValue<IPAddress>(ip, null),
+            Status = logEvent.Exception is null
+                ? LogHelper.GetLogPropertyValue(status, TaskStatus.Failed)
+                : TaskStatus.Failed,
             Exception = logEvent.Exception?.ToString()
         };
     }
 
-    async Task WriteToDatabase(CancellationToken token = default)
+    private async Task WriteToDatabase(CancellationToken token = default)
     {
         List<LogModel> lockedLogBuffer = [];
 

@@ -1,7 +1,6 @@
 ﻿using System.Security.Cryptography;
-using FluentStorage;
-using FluentStorage.Blobs;
 using GZCTF.Repositories.Interface;
+using GZCTF.Storage.Interface;
 using Microsoft.EntityFrameworkCore;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Gif;
@@ -18,7 +17,7 @@ public class BlobRepository(AppDbContext context, ILogger<BlobRepository> logger
     public async Task<LocalFile> CreateOrUpdateBlob(IFormFile file, string? fileName = null,
         CancellationToken token = default)
     {
-        await using Stream tmp = BufferHelper.GetTempStream(file.Length);
+        await using var tmp = BufferHelper.GetTempStream(file.Length);
 
         logger.SystemLog(
             StaticLocalizer[nameof(Resources.Program.FileRepository_CacheLocation),
@@ -29,21 +28,29 @@ public class BlobRepository(AppDbContext context, ILogger<BlobRepository> logger
         return await StoreBlob(fileName ?? file.FileName, tmp, token);
     }
 
-    public async Task<LocalFile> CreateOrUpdateBlob(Stream stream, string fileName,
-        CancellationToken token = default)
+    public Task<LocalFile> CreateOrUpdateBlobFromStream(string fileName, Stream stream,
+        CancellationToken token = default) =>
+        StoreBlob(fileName, stream, token);
+
+    public async Task<LocalFile?> IncrementBlobReference(string fileHash, CancellationToken token = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        var localFile = await GetBlobByHash(fileHash, token);
 
-        if (!stream.CanSeek)
-        {
-            await using Stream tmp = BufferHelper.GetTempStream(null);
-            await stream.CopyToAsync(tmp, token);
-            tmp.Position = 0;
-            return await StoreBlob(fileName, tmp, token);
-        }
+        if (localFile is null)
+            return null;
 
-        stream.Position = 0;
-        return await StoreBlob(fileName, stream, token);
+        localFile.ReferenceCount++;
+        localFile.UploadTimeUtc = DateTimeOffset.UtcNow; // update upload time
+
+        logger.SystemLog(
+            StaticLocalizer[nameof(Resources.Program.FileRepository_ReferenceCounting),
+                localFile.Hash[..8], localFile.Name, localFile.ReferenceCount],
+            TaskStatus.Success, LogLevel.Debug);
+
+        Context.Update(localFile);
+        await SaveAsync(token);
+
+        return localFile;
     }
 
     public async Task<LocalFile?> CreateOrUpdateImage(IFormFile file, string fileName,
@@ -56,8 +63,8 @@ public class BlobRepository(AppDbContext context, ILogger<BlobRepository> logger
 
         try
         {
-            await using Stream webpStream = BufferHelper.GetTempStream(8192, "image");
-            await using (Stream tmp = BufferHelper.GetTempStream(file.Length))
+            await using var webpStream = BufferHelper.GetTempStream(8192, "image");
+            await using (var tmp = BufferHelper.GetTempStream(file.Length))
             {
                 await file.CopyToAsync(tmp, token);
                 tmp.Position = 0;
@@ -175,7 +182,7 @@ public class BlobRepository(AppDbContext context, ILogger<BlobRepository> logger
         Context.Remove(attachment);
     }
 
-    async Task<LocalFile> StoreBlob(string fileName, Stream contentStream,
+    private async Task<LocalFile> StoreBlob(string fileName, Stream contentStream,
         CancellationToken token = default)
     {
         contentStream.Position = 0;

@@ -48,6 +48,11 @@ public class ChallengeUpdateModel
     public string? FileName { get; set; }
 
     /// <summary>
+    /// The deadline of the challenge, null means no deadline
+    /// </summary>
+    public DateTimeOffset? DeadlineUtc { get; set; }
+
+    /// <summary>
     /// Maximum number of flag submissions allowed per team for this challenge (0 = no limit)
     /// </summary>
     [Range(0, 10000, ErrorMessageResourceName = nameof(Resources.Program.Model_OutOfRange),
@@ -76,22 +81,27 @@ public class ChallengeUpdateModel
     /// <summary>
     /// Storage limit (MB)
     /// </summary>
-    [Range(128, 1048576, ErrorMessageResourceName = nameof(Resources.Program.Model_OutOfRange),
+    [Range(0, 1048576, ErrorMessageResourceName = nameof(Resources.Program.Model_OutOfRange),
         ErrorMessageResourceType = typeof(Resources.Program))]
     public int? StorageLimit { get; set; }
 
     /// <summary>
     /// Container exposed port
     /// </summary>
-    public int? ContainerExposePort { get; set; }
+    public int? ExposePort { get; set; }
 
     /// <summary>
-    /// Is traffic capture enabled
+    /// Container network mode
+    /// </summary>
+    public NetworkMode? NetworkMode { get; set; }
+
+    /// <summary>
+    /// Is traffic capture enabled (disabled by default)
     /// </summary>
     public bool? EnableTrafficCapture { get; set; }
 
     /// <summary>
-    /// Is blood bonus disabled
+    /// Is blood bonus disabled (enable by default)
     /// </summary>
     public bool? DisableBloodBonus { get; set; }
 
@@ -133,13 +143,6 @@ public class ChallengeUpdateModel
     /// Check if the Flag template is valid
     /// </summary>
     /// <returns></returns>
-    internal bool IsValidFlagTemplate()
-    {
-        if (string.IsNullOrWhiteSpace(FlagTemplate))
-            return false;
-
-        return FlagTemplate.Contains("[GUID]") ||
-               FlagTemplate.Contains("[TEAM_HASH]") ||
-               Codec.Leet.LeetEntropy(FlagTemplate) >= 32.0;
-    }
+    internal bool IsValidFlagTemplate() =>
+        !string.IsNullOrWhiteSpace(FlagTemplate) && new DynamicFlagGenerator(FlagTemplate).IsValid();
 }

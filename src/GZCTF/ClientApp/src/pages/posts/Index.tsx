@@ -31,7 +31,6 @@ const Posts: FC = () => {
 
     try {
       const res = await api.edit.editUpdatePost(post.id, {
-        title: post.title,
         isPinned: !post.isPinned,
       })
       if (post.isPinned) {
@@ -89,7 +88,6 @@ const Posts: FC = () => {
             '--fixed-bottom': '6rem',
           }}
           variant="filled"
-          radius="xl"
           size="md"
           leftSection={<Icon path={mdiPlus} size={1} />}
           to="/posts/new/edit"

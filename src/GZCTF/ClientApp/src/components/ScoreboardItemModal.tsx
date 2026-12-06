@@ -11,7 +11,6 @@ import {
   Table,
   Text,
   Title,
-  Input,
 } from '@mantine/core'
 import dayjs from 'dayjs'
 import { FC, useMemo } from 'react'
@@ -22,12 +21,13 @@ import { TeamRadarMap, TeamRadarMapProps } from '@Components/charts/TeamRadarMap
 import { useLanguage } from '@Utils/I18n'
 import { BloodsTypes, BonusLabel } from '@Utils/Shared'
 import { ChallengeInfo, ScoreboardItem, ScoreboardModel, SubmissionType } from '@Api'
-import inputClasses from '@Styles/Input.module.css'
 import modalClasses from '@Styles/ScoreboardItemModal.module.css'
 import tableClasses from '@Styles/Table.module.css'
+import { ScrollingText } from './ScrollingText'
 
 export interface ScoreboardItemModalProps extends ModalProps {
   item?: ScoreboardItem | null
+  divisionMap: Map<number, string>
   bloodBonusMap: Map<SubmissionType, BonusLabel>
   scoreboard?: ScoreboardModel
 }
@@ -75,7 +75,7 @@ function calculateMemberContribution(item?: ScoreboardItem): MemberContributionP
 }
 
 export const ScoreboardItemModal: FC<ScoreboardItemModalProps> = (props) => {
-  const { item, scoreboard, bloodBonusMap, ...modalProps } = props
+  const { item, scoreboard, bloodBonusMap, divisionMap, ...modalProps } = props
   const { t } = useTranslation()
   const { locale } = useLanguage()
   const challenges = scoreboard?.challenges
@@ -119,9 +119,9 @@ export const ScoreboardItemModal: FC<ScoreboardItemModalProps> = (props) => {
               <Title order={4} lineClamp={1} className={modalClasses.teamName} title={item?.name ?? 'Team'}>
                 {item?.name ?? 'Team'}
               </Title>
-              {item?.division && (
+              {item?.divisionId && (
                 <Badge size="sm" variant="outline" className={modalClasses.divisionBadge}>
-                  {item.division}
+                  {divisionMap.get(item.divisionId) ?? 'Unknown'}
                 </Badge>
               )}
             </Group>
@@ -150,16 +150,16 @@ export const ScoreboardItemModal: FC<ScoreboardItemModalProps> = (props) => {
           <Group grow ta="center">
             <Stack gap={2}>
               <Text fw="bold" size="sm" ff="monospace">
-                {item?.rank}
+                {item?.rank || '-'}
               </Text>
               <Text size="xs" fw={500}>
                 {t('game.label.score_table.rank_total')}
               </Text>
             </Stack>
-            {item?.division && (
+            {item?.divisionId && (
               <Stack gap={2}>
                 <Text fw="bold" size="sm" ff="monospace">
-                  {item?.divisionRank}
+                  {item?.divisionRank || '-'}
                 </Text>
                 <Text size="xs" fw={500}>
                   {t('game.label.score_table.rank_division')}
@@ -211,21 +211,7 @@ export const ScoreboardItemModal: FC<ScoreboardItemModalProps> = (props) => {
                         <Table.Tr key={chal.id}>
                           <Table.Td fw="bold">{chal.userName}</Table.Td>
                           <Table.Td>
-                            <Input
-                              variant="unstyled"
-                              value={info.title}
-                              readOnly
-                              size="sm"
-                              miw="14rem"
-                              maw="20rem"
-                              __vars={{
-                                '--input-height': 'var(--mantine-line-height-sm)',
-                              }}
-                              classNames={{
-                                input: inputClasses.input,
-                                wrapper: inputClasses.wrapper,
-                              }}
-                            />
+                            <ScrollingText text={info.title} miw="14rem" maw="20rem" />
                           </Table.Td>
                           <Table.Td fz="sm">{typeLabel}</Table.Td>
                           <Table.Td ff="monospace" fz="sm">

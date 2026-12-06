@@ -347,6 +347,18 @@
   <data name="ContainerManager_DockerMode" xml:space="preserve">
     <value>コンテナ管理モード：Docker 単一インスタンスコンテナー制御</value>
   </data>
+  <data name="ContainerManager_ImageInspectFailed" xml:space="preserve">
+    <value>コンテナイメージ {0} の検査に失敗しました</value>
+  </data>
+  <data name="ContainerManager_ImageMissing" xml:space="preserve">
+    <value>コンテナ作成時にコンテナイメージ {0} が見つかりません</value>
+  </data>
+  <data name="ContainerManager_ImageNotFound" xml:space="preserve">
+    <value>コンテナイメージ {0} はローカルに存在せず、イメージプルポリシーによりプルが許可されていません</value>
+  </data>
+  <data name="ContainerManager_ImagePullFailed" xml:space="preserve">
+    <value>コンテナイメージ {0} のプルに失敗しました</value>
+  </data>
   <data name="ContainerManager_K8sMode" xml:space="preserve">
     <value>コンテナ管理モード：K8s Pod コンテナー制御</value>
   </data>
@@ -437,6 +449,9 @@
   <data name="File_SizeZero" xml:space="preserve">
     <value>無効なファイルです</value>
   </data>
+  <data name="File_TypeNotSupported" xml:space="preserve">
+    <value>サポートされていないファイル形式です</value>
+  </data>
   <data name="FlagChecker_AnswerAccepted" xml:space="preserve">
     <value>[正しい回答] チーム [{0}] はチャレンジ [{1}] の回答 [{2}] を提出しました</value>
   </data>
@@ -481,6 +496,21 @@
   </data>
   <data name="Game_DeletionFailed" xml:space="preserve">
     <value>ゲームを削除できませんでした。関連ファイルが破損している可能性があります。再試行してください。</value>
+  </data>
+  <data name="Game_Exported" xml:space="preserve">
+    <value>ゲーム「{0}」を {1} としてエクスポートしました</value>
+  </data>
+  <data name="Game_ExportFailed" xml:space="preserve">
+    <value>ゲーム「{0}」のエクスポートに失敗しました</value>
+  </data>
+  <data name="Game_Imported" xml:space="preserve">
+    <value>ゲームのインポートに成功しました（ID: {0}）、ファイル {1} より</value>
+  </data>
+  <data name="Game_ImportFailed" xml:space="preserve">
+    <value>ファイル {0} からゲームをインポートできませんでした</value>
+  </data>
+  <data name="Game_ImportInvalidPackage" xml:space="preserve">
+    <value>無効なゲームパッケージ形式です</value>
   </data>
   <data name="GameRepository_GameDeletionTeams" xml:space="preserve">
     <value>ゲーム {0} での {1} 個のチームに関するファイルを削除しています...</value>
@@ -571,6 +601,9 @@
   </data>
   <data name="Game_WriteupSubmitted" xml:space="preserve">
     <value>{0} は {1} の記事を正常に提出しました</value>
+  </data>
+  <data name="Game_DivisionRequired" xml:space="preserve">
+    <value>このゲームに参加するには部門の選択が必要です</value>
   </data>
   <data name="Header_Captain" xml:space="preserve">
     <value>リーダー</value>
@@ -710,6 +743,9 @@
   <data name="Init_PostTitle" xml:space="preserve">
     <value>GZ::CTF へようこそ！</value>
   </data>
+  <data name="Init_XorKeyNotSet" xml:space="preserve">
+    <value>XorKey フィールドが設定されていません。プラットフォームの起動設定を確認してください</value>
+  </data>
   <data name="InstanceRepository_ContainerAutoDestroy" xml:space="preserve">
     <value>{0} はチャレンジ {1} のコンテナインスタンス [{2}] を自動的に破棄しました</value>
   </data>
@@ -762,7 +798,7 @@
     <value>{0} にメールを送信します</value>
   </data>
   <data name="MailSender_Template" xml:space="preserve">
-    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;ようこそ，{userName}！&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;上のボタンが機能しない場合は、このリンクをブラウザにコピーしてアクセスしてください：&lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;このメールに心当たりがない場合はこのメールを無視してください。&lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
+    <value>&lt;head&gt;&lt;meta content="text/html; charset=utf-8" http-equiv="Content-Type"/&gt;&lt;/head&gt;&lt;body&gt;&lt;div style="max-width: 544px; margin: 0 auto; padding: 20px"&gt;&lt;h2 style="text-align: center"&gt;{title}&lt;/h2&gt;&lt;p&gt;ようこそ，{userName}！&lt;/p&gt;&lt;p style="text-indent: 2em"&gt;{information}&lt;/p&gt;&lt;p style="text-align: center; padding: 20px"&gt;&lt;a href="{url}" style="font: 1rem Arial;white-space: nowrap;text-decoration: none;background-color: #000000;color: #ffffff;padding: 10px 20px 10px 20px;border: 1px solid #888888;border-radius: 7px;margin: 10px auto;"&gt;{btnmsg}&lt;/a&gt;&lt;/p&gt;&lt;div style="font-size: 0.8rem"&gt;&lt;p&gt;上のボタンが機能しない場合は、このリンクをブラウザにコピーしてアクセスしてください：&lt;br/&gt;&lt;span style="word-break: break-all; font: 0.8em monospace"&gt;{url}&lt;/span&gt;&lt;/p&gt;&lt;p&gt;このメールに心当たりがない場合はこのメールを無視してください。&lt;/p&gt;&lt;/div&gt;&lt;p style="font-size: 0.7em; text-align: right; color: #333"&gt;{platform} @ {nowtime}&lt;/p&gt;&lt;/div&gt;&lt;/body&gt;</value>
   </data>
   <data name="MailSender_VerifyEmailButton" xml:space="preserve">
     <value>メールを確認する</value>
@@ -945,7 +981,7 @@
     <value>コンテナが存在しません</value>
   </data>
   <data name="Container_TestContainerCreated" xml:space="preserve">
-    <value>テストコンテナ {0} を正常に作成しました</value>
+    <value>テストコンテナ [{0}] を正常に作成しました</value>
   </data>
   <data name="File_CreationFailed" xml:space="preserve">
     <value>ファイルを作成できませんでした</value>
@@ -1054,5 +1090,47 @@
   </data>
   <data name="Init_StorageInitFailed" xml:space="preserve">
     <value>ストレージプロバイダーの初期化に失敗しました：{0}</value>
+  </data>
+  <data name="Division_NotFound" xml:space="preserve">
+    <value>ディビジョンが見つかりません</value>
+  </data>
+  <data name="Challenge_SubmissionNoPermission" xml:space="preserve">
+    <value>フラグを提出する権限がありません</value>
+  </data>
+  <data name="Challenge_DeadlinePassed" xml:space="preserve">
+    <value>このチャレンジの締め切りが過ぎています</value>
+  </data>
+  <data name="Account_PasskeyFailed" xml:space="preserve">
+    <value>パスキーまたはアカウントを確認できませんでした。もう一度お試しください。</value>
+  </data>
+  <data name="Account_PasskeyLimit" xml:space="preserve">
+    <value>パスキーは最大 {0} 個登録できます。</value>
+  </data>
+  <data name="Auth_InvalidRequestToken" xml:space="preserve">
+    <value>リクエストを確認できませんでした。ページを再読み込みして、もう一度お試しください。</value>
+  </data>
+  <data name="Account_UserLockedOut" xml:space="preserve">
+    <value>アカウントは一時的にロックされています。しばらくしてからもう一度お試しください。</value>
+  </data>
+  <data name="Account_PasskeyAdded" xml:space="preserve">
+    <value>パスキーを追加しました</value>
+  </data>
+  <data name="Account_PasskeyRenamed" xml:space="preserve">
+    <value>パスキーの名前を変更しました</value>
+  </data>
+  <data name="Account_PasskeyRemoved" xml:space="preserve">
+    <value>パスキーを削除しました</value>
+  </data>
+  <data name="Model_PasskeyCredentialRequired" xml:space="preserve">
+    <value>パスキーの応答が必要です</value>
+  </data>
+  <data name="Model_PasskeyCredentialTooLong" xml:space="preserve">
+    <value>パスキーの応答が大きすぎます</value>
+  </data>
+  <data name="Model_PasskeyNameRequired" xml:space="preserve">
+    <value>パスキーの名前を入力してください</value>
+  </data>
+  <data name="Model_PasskeyNameTooLong" xml:space="preserve">
+    <value>パスキーの名前は {1} 文字以内で入力してください</value>
   </data>
 </root>

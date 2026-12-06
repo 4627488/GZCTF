@@ -11,8 +11,8 @@ public class FlagChecker(
     ILogger<FlagChecker> logger,
     IServiceScopeFactory serviceScopeFactory) : IHostedService
 {
-    const int MaxWorkerCount = 4;
-    CancellationTokenSource TokenSource { get; set; } = new();
+    private const int MaxWorkerCount = 4;
+    private CancellationTokenSource TokenSource { get; set; } = new();
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -53,21 +53,30 @@ public class FlagChecker(
 
     internal static int GetWorkerCount()
     {
-        // if RAM < 2GiB or CPU <= 3, return 1
-        // if RAM < 4GiB or CPU <= 6, return 2
-        // otherwise, return 4
         var memoryInfo = GC.GetGCMemoryInfo();
         var freeMemory = memoryInfo.TotalAvailableMemoryBytes / 1024.0 / 1024.0 / 1024.0;
-        var cpuCount = Environment.ProcessorCount;
 
-        if (freeMemory < 2 || cpuCount <= 3)
+        return ResolveWorkerCount(freeMemory, Environment.ProcessorCount);
+    }
+
+    /// <summary>
+    /// Resolve the worker count from the available memory (GiB) and CPU count.
+    /// </summary>
+    /// <remarks>
+    /// if RAM &lt; 2GiB or CPU &lt;= 3, return 1
+    /// if RAM &lt; 4GiB or CPU &lt;= 6, return 2
+    /// otherwise, return 4
+    /// </remarks>
+    internal static int ResolveWorkerCount(double availableMemoryGiB, int cpuCount)
+    {
+        if (availableMemoryGiB < 2 || cpuCount <= 3)
             return 1;
-        if (freeMemory < 4 || cpuCount <= 6)
+        if (availableMemoryGiB < 4 || cpuCount <= 6)
             return 2;
         return MaxWorkerCount;
     }
 
-    async Task Checker(int id, CancellationToken token = default)
+    private async Task Checker(int id, CancellationToken token = default)
     {
         logger.SystemLog(StaticLocalizer[nameof(Resources.Program.FlagsChecker_WorkerStarted), id],
             TaskStatus.Pending,
@@ -96,7 +105,7 @@ public class FlagChecker(
 
                 try
                 {
-                    (var type, var ans) = await instanceRepository.VerifyAnswer(item, token);
+                    var (type, ans) = await instanceRepository.VerifyAnswer(item, token);
 
                     switch (ans)
                     {
@@ -120,6 +129,7 @@ public class FlagChecker(
                                 await eventRepository.AddEvent(
                                     GameEvent.FromSubmission(item, type, ans, StaticLocalizer), token);
 
+                                // always flush the scoreboard
                                 await cacheHelper.FlushScoreboardCache(item.GameId, token);
                                 break;
                             }
@@ -168,7 +178,8 @@ public class FlagChecker(
                     if (submissionFreezeTime > DateTimeOffset.UtcNow
                         && submissionFreezeTime > item.SubmitTimeUtc
                         && type != SubmissionType.Unaccepted
-                        && type != SubmissionType.Normal)
+                        && type != SubmissionType.Normal
+                        && type != SubmissionType.Late)
                         await gameNoticeRepository.AddNotice(
                             GameNotice.FromSubmission(item, type, StaticLocalizer), token);
 

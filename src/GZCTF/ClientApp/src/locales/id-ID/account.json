@@ -26,6 +26,14 @@
     "verify": {
       "message": "Silakan klik tombol di bawah ini untuk memverifikasi akun."
     },
+    "verify_email": {
+      "message": "Hampir selesai!<br/>Kami telah mengirim email ke:",
+      "not_received": {
+        "list": "<0>Periksa folder spam atau junk kamu.</0><1>Kamu dapat mendaftar ulang dengan email yang sama; informasi pendaftaran terbaru akan digunakan setelah verifikasi.</1>",
+        "title": "Belum menerima email?"
+      },
+      "title": "Verifikasi Email"
+    },
     "welcome": "Halo, {{decodeEmail}}👋"
   },
   "label": {
@@ -85,6 +93,27 @@
       "success": "Akun berhasil diverifikasi, harap login"
     }
   },
+  "passkey": {
+    "failed": "Permintaan passkey tidak dapat diselesaikan.",
+    "title": "Passkey",
+    "login": "Masuk dengan passkey",
+    "description": "Masuk tanpa kata sandi menggunakan sidik jari, wajah, PIN perangkat, atau kunci keamanan.",
+    "add": "Tambahkan passkey",
+    "rename": "Ubah nama",
+    "remove": "Hapus",
+    "remove_confirm": "Hapus “{{name}}”? Anda tidak akan bisa masuk lagi dengan passkey ini.",
+    "name": "Nama passkey",
+    "confirm_password": "Konfirmasi kata sandi saat ini untuk menambahkan passkey.",
+    "created": "Ditambahkan pada {{date}}",
+    "unnamed": "Passkey tanpa nama",
+    "saved": "Passkey disimpan.",
+    "removed": "Passkey dihapus.",
+    "unsupported": "Passkey tidak tersedia. Anda tetap dapat masuk dengan kata sandi.",
+    "cancelled": "Permintaan passkey dibatalkan atau waktu tunggunya habis. Silakan coba lagi.",
+    "already_registered": "Passkey ini sudah terdaftar. Coba autentikator lain.",
+    "load_failed": "Tidak dapat memuat passkey Anda. Buka kembali dialog ini untuk mencoba lagi.",
+    "limit": "Anda dapat mendaftarkan hingga 10 passkey."
+  },
   "password": {
     "empty": "Password tidak boleh kosong",
     "include_lowercase": "Sertakan huruf kecil",
@@ -105,6 +134,7 @@
     "recovery": "Pulihkan akun",
     "register": "Daftar",
     "reset": "Atur ulang kata sandi",
-    "verify": "Verifikasi Akun"
+    "verify": "Verifikasi Akun",
+    "verify_email": "Menunggu Verifikasi Email"
   }
 }

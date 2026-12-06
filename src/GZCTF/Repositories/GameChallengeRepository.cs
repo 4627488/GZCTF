@@ -1,14 +1,12 @@
 ﻿using GZCTF.Models.Request.Edit;
 using GZCTF.Repositories.Interface;
-using GZCTF.Services.Cache;
 using Microsoft.EntityFrameworkCore;
 
 namespace GZCTF.Repositories;
 
 public class GameChallengeRepository(
     AppDbContext context,
-    IBlobRepository blobRepository,
-    CacheHelper cacheHelper
+    IBlobRepository blobRepository
 ) : RepositoryBase(context),
     IGameChallengeRepository
 {
@@ -35,15 +33,21 @@ public class GameChallengeRepository(
 
     public async Task<bool> EnsureInstances(GameChallenge challenge, Game game, CancellationToken token = default)
     {
-        await Context.Entry(challenge).Collection(c => c.Teams).LoadAsync(token);
-        await Context.Entry(game).Collection(g => g.Participations).LoadAsync(token);
+        var newInstances = Context.Participations
+            .Where(p => p.GameId == game.Id && !Context.Set<GameInstance>()
+                .Where(gi => gi.ChallengeId == challenge.Id)
+                .Select(gi => gi.ParticipationId).Contains(p.Id)
+            )
+            .Select(p => new GameInstance { ParticipationId = p.Id, ChallengeId = challenge.Id })
+            .ToList();
 
-        var update = game.Participations.Aggregate(false,
-            (current, participation) => challenge.Teams.Add(participation) || current);
+        if (newInstances.Count == 0)
+            return false;
 
+        await Context.Set<GameInstance>().AddRangeAsync(newInstances, token);
         await SaveAsync(token);
 
-        return update;
+        return true;
     }
 
     public Task<GameChallenge?> GetChallenge(int gameId, int id, CancellationToken token = default)
@@ -54,7 +58,8 @@ public class GameChallengeRepository(
         Context.Entry(challenge).Collection(c => c.Flags).LoadAsync(token);
 
     public Task<GameChallenge[]> GetChallenges(int gameId, CancellationToken token = default) =>
-        Context.GameChallenges.Where(c => c.GameId == gameId).OrderBy(c => c.Id).ToArrayAsync(token);
+        Context.GameChallenges
+            .Where(c => c.GameId == gameId).OrderBy(c => c.Id).ToArrayAsync(token);
 
     public Task<GameChallenge[]> GetChallengesWithTrafficCapturing(int gameId, CancellationToken token = default) =>
         Context.GameChallenges.IgnoreAutoIncludes().Where(c => c.GameId == gameId && c.EnableTrafficCapture)
@@ -100,73 +105,6 @@ public class GameChallengeRepository(
         }
 
         return TaskStatus.Success;
-    }
-
-    public async Task<bool> RecalculateAcceptedCount(Game game, CancellationToken token = default)
-    {
-        var trans = await Context.Database.BeginTransactionAsync(token);
-
-        try
-        {
-            var acceptedCountsQuery = Context.Submissions.AsNoTracking()
-                .IgnoreAutoIncludes()
-                .Where(s => s.GameId == game.Id
-                            && s.Status == AnswerResult.Accepted
-                            && s.GameChallenge != null
-                            && s.GameChallenge.IsEnabled
-                            && s.Participation != null
-                            && s.Participation.Status == ParticipationStatus.Accepted)
-                .GroupBy(s => new
-                {
-                    s.ChallengeId,
-                    s.ParticipationId,
-                    FreezeTime = s.GameChallenge!.ScoreFreezeTimeUtc ?? game.EndTimeUtc
-                })
-                .Select(g => new
-                {
-                    g.Key.ChallengeId,
-                    g.Key.FreezeTime,
-                    FirstSubmit = g.Min(x => x.SubmitTimeUtc)
-                })
-                .Where(r => r.FirstSubmit < r.FreezeTime)
-                .GroupBy(r => r.ChallengeId)
-                .Select(g => new { ChallengeId = g.Key, Count = g.Count() });
-
-            await Context.GameChallenges.AsNoTracking().IgnoreAutoIncludes()
-                .Where(c => acceptedCountsQuery.Any(r => r.ChallengeId == c.Id))
-                .ExecuteUpdateAsync(
-                    setter =>
-                        setter.SetProperty(
-                            c => c.AcceptedCount,
-                            c => acceptedCountsQuery.First(r => r.ChallengeId == c.Id).Count),
-                    token);
-
-            var attempts = Context.Submissions.AsNoTracking()
-                .IgnoreAutoIncludes()
-                .Where(s => s.GameId == game.Id)
-                .GroupBy(s => new { s.ChallengeId, s.ParticipationId })
-                .Select(g => new { g.Key.ChallengeId, g.Key.ParticipationId, Count = g.Count() });
-
-            await Context.GameInstances.AsNoTracking().IgnoreAutoIncludes()
-                .Where(i => attempts.Any(a =>
-                    a.ChallengeId == i.ChallengeId && a.ParticipationId == i.ParticipationId))
-                .ExecuteUpdateAsync(
-                    setter => setter.SetProperty(
-                        i => i.SubmissionCount,
-                        i => attempts.First(a =>
-                            a.ChallengeId == i.ChallengeId && a.ParticipationId == i.ParticipationId).Count),
-                    token);
-
-            await trans.CommitAsync(token);
-            await cacheHelper.FlushScoreboardCache(game.Id, token);
-        }
-        catch
-        {
-            await trans.RollbackAsync(token);
-            return false;
-        }
-
-        return true;
     }
 
     public async Task UpdateAttachment(GameChallenge challenge, AttachmentCreateModel model,

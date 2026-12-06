@@ -1,7 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 using System.Net.Mime;
-using FluentStorage.Blobs;
 using GZCTF.Extensions;
 using GZCTF.Middlewares;
 using GZCTF.Models.Internal;
@@ -11,6 +10,7 @@ using GZCTF.Models.Request.Info;
 using GZCTF.Repositories.Interface;
 using GZCTF.Services.Cache;
 using GZCTF.Services.Config;
+using GZCTF.Storage.Interface;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +32,7 @@ public class AdminController(
     UserManager<UserInfo> userManager,
     ILogger<AdminController> logger,
     IBlobStorage storage,
+    CacheHelper cacheHelper,
     IBlobRepository blobService,
     ILogRepository logRepository,
     IConfigService configService,
@@ -170,7 +171,7 @@ public class AdminController(
         return Ok();
     }
 
-    async Task<bool> DeleteCurrentLogo(CancellationToken token)
+    private async Task<bool> DeleteCurrentLogo(CancellationToken token)
     {
         var globalConfig = serviceProvider.GetRequiredService<IOptionsSnapshot<GlobalConfig>>().Value;
 
@@ -178,7 +179,7 @@ public class AdminController(
                await DeleteByHash(globalConfig.FaviconHash, token);
     }
 
-    async Task<bool> DeleteByHash(string? hash, CancellationToken token)
+    private async Task<bool> DeleteByHash(string? hash, CancellationToken token)
     {
         if (hash is not null && Codec.FileHashRegex().IsMatch(hash))
             return await blobService.DeleteBlobByHash(hash, token) switch
@@ -565,6 +566,8 @@ public class AdminController(
     public async Task<IActionResult> Participation(int id, [FromBody] ParticipationEditModel model,
         CancellationToken token = default)
     {
+        await using var transaction = await participationRepository.BeginTransactionAsync(token);
+
         var participation = await participationRepository.GetParticipationById(id, token);
 
         if (participation is null)
@@ -572,6 +575,9 @@ public class AdminController(
                 StatusCodes.Status404NotFound));
 
         await participationRepository.UpdateParticipation(participation, model, token);
+
+        await transaction.CommitAsync(token);
+        await cacheHelper.FlushScoreboardCache(participation.GameId, token);
 
         return Ok();
     }
@@ -587,7 +593,7 @@ public class AdminController(
     /// <response code="403">Forbidden</response>
     /// <response code="404">Game not found</response>
     [HttpGet("Writeups/{id:int}")]
-    [ProducesResponseType(typeof(WriteupInfoModel[]), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(WriteupInfoModel), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Writeups(int id, CancellationToken token = default)
     {
@@ -621,10 +627,10 @@ public class AdminController(
             return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
                 StatusCodes.Status404NotFound));
 
-        var wps = await participationRepository.GetWriteups(game, token);
-        var filename = $"Writeups-{game.Title}-{DateTimeOffset.UtcNow:yyyyMMdd-HH.mm.ssZ}";
+        var into = await participationRepository.GetWriteups(game, token);
+        var filename = $"Writeups-{game.Title}-{DateTimeOffset.UtcNow:yyyyMMdd-HH.mm.ss}Z";
 
-        return new TarFilesResult(storage, wps.Select(p => p.File), PathHelper.Uploads, filename, token);
+        return new TarFilesResult(storage, into.Writeups.Select(p => p.File), PathHelper.Uploads, filename, token);
     }
 
     /// <summary>
@@ -687,7 +693,7 @@ public class AdminController(
         CancellationToken token = default) =>
         Ok(new ArrayResponse<LocalFile>(await blobService.GetBlobs(count, skip, token)));
 
-    IActionResult HandleIdentityError(IEnumerable<IdentityError> errors) =>
+    private IActionResult HandleIdentityError(IEnumerable<IdentityError> errors) =>
         BadRequest(new RequestResponse(errors.FirstOrDefault()?.Description ??
                                        localizer[nameof(Resources.Program.Identity_UnknownError)]));
 }

@@ -75,9 +75,9 @@ public class ResumableUploadServiceTest
 
         public Task<LocalFile> CreateOrUpdateBlob(IFormFile file, string? fileName = null,
             CancellationToken token = default) =>
-            CreateOrUpdateBlob(file.OpenReadStream(), fileName ?? file.FileName, token);
+            CreateOrUpdateBlobFromStream(fileName ?? file.FileName, file.OpenReadStream(), token);
 
-        public async Task<LocalFile> CreateOrUpdateBlob(Stream stream, string fileName,
+        public async Task<LocalFile> CreateOrUpdateBlobFromStream(string fileName, Stream stream,
             CancellationToken token = default)
         {
             await using var memory = new MemoryStream();
@@ -95,6 +95,9 @@ public class ResumableUploadServiceTest
                 FileSize = bytes.LongLength
             };
         }
+
+        public Task<LocalFile?> IncrementBlobReference(string fileHash, CancellationToken token = default)
+            => GetBlobByHash(fileHash, token);
 
         public Task<TaskStatus> DeleteBlob(LocalFile file, CancellationToken token = default)
             => Task.FromResult(TaskStatus.Success);

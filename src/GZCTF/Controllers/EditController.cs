@@ -8,6 +8,7 @@ using GZCTF.Models.Request.Info;
 using GZCTF.Repositories.Interface;
 using GZCTF.Services.Cache;
 using GZCTF.Services.Container.Manager;
+using GZCTF.Services.Transfer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
@@ -36,6 +37,9 @@ public class EditController(
     IGameRepository gameRepository,
     IContainerManager containerService,
     IBlobRepository blobService,
+    GameExportService exportService,
+    GameImportService importService,
+    IDivisionRepository divisionRepository,
     IStringLocalizer<Program> localizer) : Controller
 {
     /// <summary>
@@ -441,6 +445,109 @@ public class EditController(
         return Ok();
     }
 
+
+    /// <summary>
+    /// Create Division
+    /// </summary>
+    /// <remarks>
+    /// Add a new division for a game; requires administrator privileges
+    /// </remarks>
+    /// <param name="id">Game ID</param>
+    /// <param name="model">Division information</param>
+    /// <param name="token"></param>
+    /// <response code="200">Successfully created division</response>
+    [HttpPost("Games/{id:int}/Divisions")]
+    [ProducesResponseType(typeof(Division), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> CreateDivision([FromRoute] int id, [FromBody] DivisionCreateModel model,
+        CancellationToken token)
+    {
+        var game = await gameRepository.GetGameById(id, token);
+        if (game is null)
+            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
+                StatusCodes.Status404NotFound));
+
+        var division = await divisionRepository.CreateDivision(game, model, token);
+
+        return Ok(division);
+    }
+
+    /// <summary>
+    /// Get Divisions
+    /// </summary>
+    /// <remarks>
+    /// Retrieve all divisions for a game; requires administrator privileges
+    /// </remarks>
+    /// <param name="id">Game ID</param>
+    /// <param name="token"></param>
+    /// <response code="200">Successfully retrieved divisions</response>
+    [HttpGet("Games/{id:int}/Divisions")]
+    [ProducesResponseType(typeof(Division[]), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetDivisions([FromRoute] int id, CancellationToken token)
+    {
+        var game = await gameRepository.GetGameById(id, token);
+        if (game is null)
+            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
+                StatusCodes.Status404NotFound));
+
+        var divisions = await divisionRepository.GetDivisions(id, token);
+        return Ok(divisions);
+    }
+
+    /// <summary>
+    /// Update Division
+    /// </summary>
+    /// <remarks>
+    /// Update a division for a game; requires administrator privileges
+    /// </remarks>
+    /// <param name="id">Game ID</param>
+    /// <param name="divisionId">Division ID</param>
+    /// <param name="model">Division information</param>
+    /// <param name="token"></param>
+    /// <response code="200">Successfully updated division</response>
+    [HttpPut("Games/{id:int}/Divisions/{divisionId:int}")]
+    [ProducesResponseType(typeof(Division), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateDivision([FromRoute] int id, [FromRoute] int divisionId,
+        [FromBody] DivisionEditModel model, CancellationToken token)
+    {
+        var division = await divisionRepository.GetDivision(id, divisionId, token);
+        if (division is null)
+            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Division_NotFound)],
+                StatusCodes.Status404NotFound));
+
+        await divisionRepository.UpdateDivision(division, model, token);
+
+        return Ok(division);
+    }
+
+    /// <summary>
+    /// Delete Division
+    /// </summary>
+    /// <remarks>
+    /// Delete a division for a game; requires administrator privileges
+    /// </remarks>
+    /// <param name="id">Game ID</param>
+    /// <param name="divisionId">Division ID</param>
+    /// <param name="token"></param>
+    /// <response code="200">Successfully deleted division</response>
+    [HttpDelete("Games/{id:int}/Divisions/{divisionId:int}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteDivision([FromRoute] int id, [FromRoute] int divisionId,
+        CancellationToken token)
+    {
+        var division = await divisionRepository.GetDivision(id, divisionId, token);
+        if (division is null)
+            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Division_NotFound)],
+                StatusCodes.Status404NotFound));
+
+        await divisionRepository.RemoveDivision(division, token);
+
+        return Ok();
+    }
+
     /// <summary>
     /// Add Game Challenge
     /// </summary>
@@ -480,32 +587,35 @@ public class EditController(
     /// <response code="200">Successfully retrieved game challenges</response>
     [HttpGet("Games/{id:int}/Challenges")]
     [ProducesResponseType(typeof(ChallengeInfoModel[]), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetGameChallenges([FromRoute] int id, CancellationToken token) =>
-        Ok((await challengeRepository.GetChallenges(id, token)).Select(ChallengeInfoModel.FromChallenge));
+    public async Task<IActionResult> GetGameChallenges([FromRoute] int id, CancellationToken token)
+    {
+        var challenges = await challengeRepository.GetChallenges(id, token);
+
+        var scoreboard = await gameRepository.TryGetScoreboard(id, token);
+
+        var result = challenges.Select(c =>
+        {
+            var model = ChallengeInfoModel.FromChallenge(c);
+            if (scoreboard is not null && scoreboard.ChallengeMap.TryGetValue(c.Id, out var challengeInfo))
+                model.Score = challengeInfo.Score;
+            return model;
+        });
+
+        return Ok(result);
+    }
 
     /// <summary>
-    /// Update AC Counter for Challenges
+    /// Flush Scoreboard Cache
     /// </summary>
-    /// <remarks>
-    /// Updating the accepted count for all game challenges requires administrator privileges
-    /// </remarks>
     /// <param name="id">Game ID</param>
     /// <param name="token"></param>
-    /// <response code="200">Successfully updated accepted counts</response>
-    [HttpPost("Games/{id:int}/Challenges/UpdateAccepted")]
+    /// <response code="200"></response>
+    [HttpPost("Games/{id:int}/Scoreboard/Flush")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> UpdateGameChallengesAcceptedCount([FromRoute] int id, CancellationToken token)
+    public async Task<IActionResult> FlushScoreboardCache([FromRoute] int id, CancellationToken token)
     {
-        var game = await gameRepository.GetGameById(id, token);
-
-        if (game is null)
-            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
-                StatusCodes.Status404NotFound));
-
-        if (await challengeRepository.RecalculateAcceptedCount(game, token))
-            return Ok();
-
-        return BadRequest();
+        await cacheHelper.FlushScoreboardCache(id, token);
+        return Ok();
     }
 
     /// <summary>
@@ -523,12 +633,6 @@ public class EditController(
     [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetGameChallenge([FromRoute] int id, [FromRoute] int cId, CancellationToken token)
     {
-        var game = await gameRepository.GetGameById(id, token);
-
-        if (game is null)
-            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
-                StatusCodes.Status404NotFound));
-
         var challenge = await challengeRepository.GetChallenge(id, cId, token);
 
         if (challenge is null)
@@ -539,7 +643,13 @@ public class EditController(
         if (challenge.Type != ChallengeType.DynamicContainer)
             await challengeRepository.LoadFlags(challenge, token);
 
-        return Ok(ChallengeEditDetailModel.FromChallenge(challenge));
+        var result = ChallengeEditDetailModel.FromChallenge(challenge);
+        var scoreboard = await gameRepository.TryGetScoreboard(id, token);
+
+        if (scoreboard is not null && scoreboard.ChallengeMap.TryGetValue(cId, out var challengeInfo))
+            result.AcceptedCount = challengeInfo.SolvedCount;
+
+        return Ok(result);
     }
 
     /// <summary>
@@ -559,6 +669,8 @@ public class EditController(
     public async Task<IActionResult> UpdateGameChallenge([FromRoute] int id, [FromRoute] int cId,
         [FromBody] ChallengeUpdateModel model, CancellationToken token)
     {
+        await using var transaction = await challengeRepository.BeginTransactionAsync(token);
+
         var game = await gameRepository.GetGameById(id, token);
 
         if (game is null)
@@ -605,27 +717,34 @@ public class EditController(
 
         res.Update(model);
 
-        if (model.IsEnabled == true)
+        switch (model.IsEnabled)
         {
-            // Will also update IsEnabled
-            await challengeRepository.EnsureInstances(res, game, token);
+            case true:
+                {
+                    // Will also update IsEnabled
+                    await challengeRepository.EnsureInstances(res, game, token);
 
-            if (game.IsActive)
-                await gameNoticeRepository.AddNotice(
-                    new() { Game = game, Type = NoticeType.NewChallenge, Values = [res.Title] }, token);
-        }
-        else
-        {
-            if (!res.Type.IsContainer())
-                await instanceRepository.DestroyAllInstances(res, token);
-
-            await challengeRepository.SaveAsync(token);
+                    if (game.IsActive)
+                        await gameNoticeRepository.AddNotice(
+                            new() { Game = game, Type = NoticeType.NewChallenge, Values = [res.Title] }, token);
+                    break;
+                }
+            case false when res.Type.IsContainer():
+                await instanceRepository.DestroyAllContainers(res, token);
+                break;
+            case null:
+                // do nothing
+                break;
         }
 
         if (game.IsActive && res.IsEnabled && hintUpdated)
             await gameNoticeRepository.AddNotice(
                 new() { Game = game, Type = NoticeType.NewHint, Values = [res.Title] },
                 token);
+
+        await challengeRepository.SaveAsync(token);
+
+        await transaction.CommitAsync(token);
 
         // Always flush scoreboard
         await cacheHelper.FlushScoreboardCache(game.Id, token);
@@ -649,12 +768,6 @@ public class EditController(
     public async Task<IActionResult> CreateTestContainer([FromRoute] int id, [FromRoute] int cId,
         CancellationToken token)
     {
-        var game = await gameRepository.GetGameById(id, token);
-
-        if (game is null)
-            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
-                StatusCodes.Status404NotFound));
-
         var challenge = await challengeRepository.GetChallenge(id, cId, token);
 
         if (challenge is null)
@@ -665,7 +778,7 @@ public class EditController(
             return BadRequest(
                 new RequestResponse(localizer[nameof(Resources.Program.Game_ContainerCreationNotAllowed)]));
 
-        if (challenge.ContainerImage is null || challenge.ContainerExposePort is null)
+        if (challenge.ContainerImage is null || challenge.ExposePort is null)
             return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Container_ConfigError)]));
 
         var user = await userManager.GetUserAsync(User);
@@ -676,13 +789,14 @@ public class EditController(
                 TeamId = "admin",
                 UserId = user!.Id,
                 ChallengeId = challenge.Id,
+                GameId = challenge.GameId,
                 Flag = challenge.Type.IsDynamic() ? challenge.GenerateTestFlag() : null,
                 Image = challenge.ContainerImage,
                 CPUCount = challenge.CPUCount ?? 1,
                 MemoryLimit = challenge.MemoryLimit ?? 64,
                 StorageLimit = challenge.StorageLimit ?? 256,
-                ExposedPort = challenge.ContainerExposePort ??
-                              throw new ArgumentException(localizer[nameof(Resources.Program.Container_InvalidPort)])
+                NetworkMode = challenge.NetworkMode ?? NetworkMode.Open,
+                ExposedPort = challenge.ExposePort.Value,
             }, token);
 
         if (container is null)
@@ -692,7 +806,7 @@ public class EditController(
         await challengeRepository.SaveAsync(token);
 
         logger.Log(
-            StaticLocalizer[nameof(Resources.Program.Container_TestContainerCreated), container.ContainerId],
+            StaticLocalizer[nameof(Resources.Program.Container_TestContainerCreated), container.LogId],
             user,
             TaskStatus.Success);
 
@@ -715,12 +829,6 @@ public class EditController(
     public async Task<IActionResult> DestroyTestContainer([FromRoute] int id, [FromRoute] int cId,
         CancellationToken token)
     {
-        var game = await gameRepository.GetGameById(id, token);
-
-        if (game is null)
-            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
-                StatusCodes.Status404NotFound));
-
         var challenge = await challengeRepository.GetChallenge(id, cId, token);
 
         if (challenge is null)
@@ -751,12 +859,6 @@ public class EditController(
     public async Task<IActionResult> RemoveGameChallenge([FromRoute] int id, [FromRoute] int cId,
         CancellationToken token)
     {
-        var game = await gameRepository.GetGameById(id, token);
-
-        if (game is null)
-            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
-                StatusCodes.Status404NotFound));
-
         var res = await challengeRepository.GetChallenge(id, cId, token);
 
         if (res is null)
@@ -766,7 +868,7 @@ public class EditController(
         await challengeRepository.RemoveChallenge(res, true, token);
 
         // Always flush scoreboard
-        await cacheHelper.FlushScoreboardCache(game.Id, token);
+        await cacheHelper.FlushScoreboardCache(id, token);
 
         return Ok();
     }
@@ -788,12 +890,6 @@ public class EditController(
     public async Task<IActionResult> UpdateAttachment([FromRoute] int id, [FromRoute] int cId,
         [FromBody] AttachmentCreateModel model, CancellationToken token)
     {
-        var game = await gameRepository.GetGameById(id, token);
-
-        if (game is null)
-            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
-                StatusCodes.Status404NotFound));
-
         var challenge = await challengeRepository.GetChallenge(id, cId, token);
 
         if (challenge is null)
@@ -826,12 +922,6 @@ public class EditController(
     public async Task<IActionResult> AddFlags([FromRoute] int id, [FromRoute] int cId,
         [FromBody] FlagCreateModel[] models, CancellationToken token)
     {
-        var game = await gameRepository.GetGameById(id, token);
-
-        if (game is null)
-            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
-                StatusCodes.Status404NotFound));
-
         var challenge = await challengeRepository.GetChallenge(id, cId, token);
 
         if (challenge is null)
@@ -860,12 +950,6 @@ public class EditController(
     public async Task<IActionResult> RemoveFlag([FromRoute] int id, [FromRoute] int cId, [FromRoute] int fId,
         CancellationToken token)
     {
-        var game = await gameRepository.GetGameById(id, token);
-
-        if (game is null)
-            return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
-                StatusCodes.Status404NotFound));
-
         var challenge = await challengeRepository.GetChallenge(id, cId, token);
 
         if (challenge is null)
@@ -873,5 +957,155 @@ public class EditController(
                 StatusCodes.Status404NotFound));
 
         return Ok(await challengeRepository.RemoveFlag(challenge, fId, token));
+    }
+
+
+    /// <summary>
+    /// Export game package
+    /// </summary>
+    /// <remarks>
+    /// Export game with all challenges, divisions, and attachments as a ZIP file; requires Admin permission
+    /// </remarks>
+    /// <param name="id">Game ID</param>
+    /// <param name="token"></param>
+    /// <response code="200">Successfully exported game package</response>
+    /// <response code="400">Invalid operation</response>
+    /// <response code="404">Game not found</response>
+    /// <response code="500">Internal server error during export</response>
+    [HttpPost("Games/{id:int}/Export")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> ExportGame([FromRoute] int id, CancellationToken token = default)
+    {
+        try
+        {
+            var result = await exportService.ExportGameAsync(id, token);
+
+            if (result is null)
+            {
+                logger.SystemLog(
+                    StaticLocalizer[nameof(Resources.Program.Game_NotFound)],
+                    TaskStatus.NotFound,
+                    LogLevel.Warning);
+                return NotFound(new RequestResponse(localizer[nameof(Resources.Program.Game_NotFound)],
+                    StatusCodes.Status404NotFound));
+            }
+
+            var fileName = $"{result.Game.Title}-export-{DateTimeOffset.Now:yyyyMMdd-HHmmss}.zip";
+
+            logger.SystemLog(
+                StaticLocalizer[nameof(Resources.Program.Game_Exported), result.Game.Title, fileName]);
+
+            var fileStream = new FileStream(
+                result.ZipFilePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.None,
+                bufferSize: 4096,
+                FileOptions.DeleteOnClose | FileOptions.SequentialScan | FileOptions.Asynchronous);
+
+            return File(fileStream, "application/zip", fileName, enableRangeProcessing: true);
+        }
+        catch (Exception ex)
+        {
+            logger.SystemLog(
+                StaticLocalizer[nameof(Resources.Program.Game_ExportFailed), id],
+                TaskStatus.Failed,
+                LogLevel.Error);
+            logger.LogError(ex, "Failed to export game {GameId}", id);
+            return RequestResponse.Result(localizer[nameof(Resources.Program.Error_InternalServerError)],
+                StatusCodes.Status500InternalServerError);
+        }
+    }
+
+    private static readonly string[] AllowedImportContentTypes = ["application/zip", "application/x-zip-compressed"];
+
+    /// <summary>
+    /// Import game package
+    /// </summary>
+    /// <remarks>
+    /// Import game from a ZIP package; requires Admin permission
+    /// </remarks>
+    /// <param name="file">Game package ZIP file</param>
+    /// <param name="token"></param>
+    /// <response code="200">Successfully imported game, returns game ID</response>
+    /// <response code="400">Invalid package or import failed</response>
+    /// <response code="500">Internal server error during import</response>
+    [HttpPost("Games/Import")]
+    [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(RequestResponse), StatusCodes.Status500InternalServerError)]
+    [RequestFormLimits(ValueLengthLimit = int.MaxValue, MultipartBodyLengthLimit = long.MaxValue)]
+    public async Task<IActionResult> ImportGame(IFormFile file, CancellationToken token = default)
+    {
+        switch (file.Length)
+        {
+            case 0:
+                logger.SystemLog(
+                    StaticLocalizer[nameof(Resources.Program.File_SizeZero)],
+                    TaskStatus.Failed,
+                    LogLevel.Warning);
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.File_SizeZero)]));
+            case > 512 * 1024 * 1024:
+                // 512MB limit
+                logger.SystemLog(
+                    StaticLocalizer[nameof(Resources.Program.File_SizeTooLarge), file.FileName],
+                    TaskStatus.Failed,
+                    LogLevel.Warning);
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.File_SizeTooLarge)]));
+        }
+
+        if (!file.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+            !AllowedImportContentTypes.Contains(file.ContentType))
+        {
+            logger.SystemLog(
+                StaticLocalizer[nameof(Resources.Program.File_TypeNotSupported), file.FileName],
+                TaskStatus.Failed,
+                LogLevel.Warning);
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.File_TypeNotSupported)]));
+        }
+
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var gameId = await importService.ImportGameAsync(stream, token);
+
+            if (gameId is null)
+            {
+                logger.SystemLog(
+                    StaticLocalizer[nameof(Resources.Program.Game_ImportFailed), file.FileName],
+                    TaskStatus.Failed,
+                    LogLevel.Warning);
+                return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_ImportFailed)]));
+            }
+
+            await cacheHelper.FlushRecentGamesCache(token);
+
+            logger.SystemLog(
+                StaticLocalizer[nameof(Resources.Program.Game_Imported), gameId, file.FileName]);
+
+            return Ok(gameId);
+        }
+        catch (InvalidOperationException)
+        {
+            logger.SystemLog(
+                StaticLocalizer[nameof(Resources.Program.Game_ImportInvalidPackage), file.FileName],
+                TaskStatus.Failed,
+                LogLevel.Warning);
+            return BadRequest(new RequestResponse(localizer[nameof(Resources.Program.Game_ImportInvalidPackage)]));
+        }
+        catch (Exception ex)
+        {
+            logger.SystemLog(
+                StaticLocalizer[nameof(Resources.Program.Game_ImportFailed), file.FileName],
+                TaskStatus.Failed,
+                LogLevel.Error);
+            logger.LogError(ex, "Failed to import game from file {FileName}: {ErrorMessage}", file.FileName,
+                ex.Message);
+            return RequestResponse.Result(localizer[nameof(Resources.Program.Error_InternalServerError)],
+                StatusCodes.Status500InternalServerError);
+        }
     }
 }

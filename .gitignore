@@ -236,11 +236,12 @@ _Pvt_Extensions
 .fake/
 
 # Docs
-**/.next
+docs
 
 **/appsettings.json
 **/appsettings.*.json
 !**/appsettings.Template.json
+!**/GZCTF.AppHost/appsettings*.json
 **/kube-config.yaml
 
 .VSCodeCounter/*
@@ -254,4 +255,8 @@ _Pvt_Extensions
 **/log/**
 **/files/**
 **/uploads/**
+**/sixlabors.lic
 **/.DS_Store
+
+# Node package lock files (npm)
+**/package-lock.json

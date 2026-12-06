@@ -24,6 +24,14 @@ public interface IGameRepository : IRepository
     public Task<BasicGameInfoModel[]> FetchGameList(int count, int skip, CancellationToken token);
 
     /// <summary>
+    /// Get detailed game info by ID, without team-specific data
+    /// </summary>
+    /// <param name="gameId"></param>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    public Task<DetailedGameInfoModel?> GetDetailedGameInfo(int gameId, CancellationToken token = default);
+
+    /// <summary>
     /// Get games with pagination for admins
     /// </summary>
     /// <param name="count"></param>
@@ -46,6 +54,23 @@ public interface IGameRepository : IRepository
     /// <param name="token"></param>
     /// <returns></returns>
     public Task<Game?> GetGameById(int id, CancellationToken token = default);
+
+    /// <summary>
+    /// Get check info for joining a game
+    /// </summary>
+    /// <param name="game"></param>
+    /// <param name="user"></param>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    public Task<GameJoinCheckInfoModel> GetCheckInfo(Game game, UserInfo user, CancellationToken token = default);
+
+    /// <summary>
+    /// Load divisions for a game
+    /// </summary>
+    /// <param name="game"></param>
+    /// <param name="token"></param>
+    /// <returns></returns>
+    public Task LoadDivisions(Game game, CancellationToken token = default);
 
     /// <summary>
     /// Check if the game exists by ID

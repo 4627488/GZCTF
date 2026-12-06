@@ -94,26 +94,27 @@ public class ChallengeEditDetailModel
     /// <summary>
     /// Memory limit (MB)
     /// </summary>
-    [Required]
     public int? MemoryLimit { get; set; } = 64;
 
     /// <summary>
     /// CPU limit (0.1 CPUs)
     /// </summary>
-    [Required]
     public int? CPUCount { get; set; } = 1;
 
     /// <summary>
     /// Storage limit (MB)
     /// </summary>
-    [Required]
     public int? StorageLimit { get; set; } = 256;
 
     /// <summary>
     /// Container exposed port
     /// </summary>
-    [Required]
-    public int? ContainerExposePort { get; set; } = 80;
+    public int? ExposePort { get; set; } = 80;
+
+    /// <summary>
+    /// Container network mode
+    /// </summary>
+    public NetworkMode? NetworkMode { get; set; }
 
     /// <summary>
     /// Whether to record traffic
@@ -129,6 +130,11 @@ public class ChallengeEditDetailModel
     /// The time after which accepted submissions stop awarding points
     /// </summary>
     public DateTimeOffset? ScoreFreezeTimeUtc { get; set; }
+
+    /// <summary>
+    /// The deadline of the challenge, null means no deadline
+    /// </summary>
+    public DateTimeOffset? DeadlineUtc { get; set; }
 
     /// <summary>
     /// Maximum number of submissions allowed per team (0 = no limit)
@@ -170,7 +176,8 @@ public class ChallengeEditDetailModel
             MemoryLimit = chal.MemoryLimit,
             CPUCount = chal.CPUCount,
             StorageLimit = chal.StorageLimit,
-            ContainerExposePort = chal.ContainerExposePort,
+            ExposePort = chal.ExposePort,
+            NetworkMode = chal.NetworkMode,
             EnableTrafficCapture = chal.EnableTrafficCapture,
             DisableBloodBonus = chal.DisableBloodBonus,
             ScoreFreezeTimeUtc = chal.ScoreFreezeTimeUtc,
@@ -178,9 +185,10 @@ public class ChallengeEditDetailModel
             MinScoreRate = chal.MinScoreRate,
             Difficulty = chal.Difficulty,
             FileName = chal.FileName,
-            AcceptedCount = chal.AcceptedCount,
             Attachment = chal.Attachment,
             SubmissionLimit = chal.SubmissionLimit,
+            DeadlineUtc = chal.DeadlineUtc,
+            AcceptedCount = 0, // This field should be set externally
             TestContainer = chal.TestContainer is null ? null : ContainerInfoModel.FromContainer(chal.TestContainer),
             Flags = chal.Flags.Select(FlagInfoModel.FromFlagContext).ToList()
         };

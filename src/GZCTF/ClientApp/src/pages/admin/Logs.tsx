@@ -2,7 +2,6 @@ import {
   ActionIcon,
   Badge,
   Group,
-  Input,
   Paper,
   ScrollArea,
   SegmentedControl,
@@ -16,13 +15,12 @@ import { Icon } from '@mdi/react'
 import * as signalR from '@microsoft/signalr'
 import cx from 'clsx'
 import dayjs from 'dayjs'
-import React, { FC, useEffect, useRef, useState } from 'react'
+import { FC, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AdminPage } from '@Components/admin/AdminPage'
 import { handleAxiosError } from '@Utils/ApiHelper'
 import { useLanguage } from '@Utils/I18n'
 import { TaskStatusColorMap } from '@Utils/Shared'
-import { useDisplayInputStyles } from '@Utils/ThemeOverride'
 import api, { LogMessageModel, TaskStatus } from '@Api'
 import tableClasses from '@Styles/Table.module.css'
 
@@ -40,14 +38,14 @@ const Logs: FC = () => {
   const [activePage, setPage] = useState(1)
   const theme = useMantineTheme()
 
-  const [, update] = useState(new Date())
-  const newLogs = useRef<LogMessageModel[]>([])
+  // realtime logs buffered on top of the fetched page, kept in state so it is
+  // not read from a mutable ref during render
+  const [newLogs, setNewLogs] = useState<LogMessageModel[]>([])
   const [logs, setLogs] = useState<LogMessageModel[]>()
 
   const { t } = useTranslation()
   const { locale } = useLanguage()
   const viewport = useRef<HTMLDivElement>(null)
-  const { classes: inputClasses } = useDisplayInputStyles({ fw: 500, ff: 'monospace' })
 
   useEffect(() => {
     viewport.current?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -55,6 +53,9 @@ const Logs: FC = () => {
 
   useEffect(() => {
     const fetchLogs = async () => {
+      // the freshly fetched first page already contains the buffered logs
+      if (activePage === 1) setNewLogs((prev) => (prev.length ? [] : prev))
+
       try {
         const res = await api.admin.adminLogs({
           level,
@@ -73,15 +74,7 @@ const Logs: FC = () => {
     }
 
     fetchLogs()
-
-    if (activePage === 1) {
-      newLogs.current = []
-    }
   }, [activePage, level])
-
-  useEffect(() => {
-    setPage(1)
-  }, [level])
 
   useEffect(() => {
     const connection = new signalR.HubConnectionBuilder()
@@ -95,8 +88,7 @@ const Logs: FC = () => {
 
     connection.on('ReceivedLog', (message: LogMessageModel) => {
       console.log(message)
-      newLogs.current = [message, ...newLogs.current]
-      update(new Date(message.time!))
+      setNewLogs((prev) => [message, ...prev])
     })
 
     const startConnection = async () => {
@@ -121,32 +113,34 @@ const Logs: FC = () => {
     }
   }, [])
 
-  const rows = [...(activePage === 1 ? newLogs.current : []), ...(logs ?? [])]
+  const rows = [...(activePage === 1 ? newLogs : []), ...(logs ?? [])]
     .filter((item) => level === 'All' || item.level === level)
     .map((item, i) => (
       <Table.Tr
         key={`${item.time}@${i}`}
-        className={
-          i === 0 && activePage === 1 && newLogs.current.length > 0 && newLogs.current[0].level === level
-            ? tableClasses.fade
-            : undefined
-        }
+        className={cx({
+          [tableClasses.fade]: i === 0 && activePage === 1 && newLogs.length > 0 && newLogs[0].level === level,
+        })}
       >
-        <Table.Td>
+        <Table.Td className={tableClasses.time}>
           <Badge size="sm" color="indigo" fullWidth>
             {dayjs(item.time).locale(locale).format('SL HH:mm:ss')}
           </Badge>
         </Table.Td>
         <Table.Td>
-          <Input variant="unstyled" value={item.ip || ''} readOnly size="sm" classNames={inputClasses} />
-        </Table.Td>
-        <Table.Td>
-          <Text ff="monospace" size="sm" fw="bold" lineClamp={1}>
-            {item.name}
+          <Text ff="monospace" size="sm" fw={500} className={tableClasses.overflow}>
+            {item.ip || ''}
           </Text>
         </Table.Td>
         <Table.Td>
-          <Input variant="unstyled" value={item.msg || ''} readOnly size="sm" />
+          <Text ff="monospace" size="sm" fw="bold" className={tableClasses.overflow}>
+            {item.name || ''}
+          </Text>
+        </Table.Td>
+        <Table.Td>
+          <Text size="sm" className={tableClasses.overflow}>
+            {item.msg || ''}
+          </Text>
         </Table.Td>
         <Table.Td ff="monospace">
           {item.status && (
@@ -167,7 +161,11 @@ const Logs: FC = () => {
             color={theme.primaryColor}
             value={level}
             bg="transparent"
-            onChange={(value) => setLevel(value as LogLevel)}
+            onChange={(value) => {
+              setLevel(value as LogLevel)
+              // reset to the first page whenever the filter changes
+              setPage(1)
+            }}
             data={Object.entries(LogLevel).map((role) => ({
               value: role[1],
               label: role[0],
@@ -193,14 +191,14 @@ const Logs: FC = () => {
     >
       <Paper shadow="md" p="md" w="100%">
         <ScrollArea viewportRef={viewport} offsetScrollbars scrollbarSize={4} h="calc(100vh - 190px)">
-          <Table className={cx(tableClasses.table, tableClasses.nopadding)}>
+          <Table className={cx(tableClasses.table, tableClasses.fixed)}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th w="7rem">{t('common.label.time')}</Table.Th>
-                <Table.Th w="12%">{t('common.label.ip')}</Table.Th>
-                <Table.Th w="6rem">{t('common.label.user')}</Table.Th>
-                <Table.Th>{t('admin.label.logs.message')}</Table.Th>
-                <Table.Th w="5rem">{t('admin.label.logs.status')}</Table.Th>
+                <Table.Th w="9rem">{t('common.label.ip')}</Table.Th>
+                <Table.Th w="7rem">{t('common.label.user')}</Table.Th>
+                <Table.Th w="100%">{t('admin.label.logs.message')}</Table.Th>
+                <Table.Th w="6rem">{t('admin.label.logs.status')}</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>{rows}</Table.Tbody>

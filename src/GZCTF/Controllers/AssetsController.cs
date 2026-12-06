@@ -1,12 +1,11 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
-using FluentStorage;
-using FluentStorage.Blobs;
 using GZCTF.Middlewares;
 using GZCTF.Models.Data;
 using GZCTF.Models.Request.Assets;
 using GZCTF.Repositories.Interface;
 using GZCTF.Services.Upload;
+using GZCTF.Storage.Interface;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Localization;
@@ -27,7 +26,7 @@ public class AssetsController(
     ILogger<AssetsController> logger,
     IStringLocalizer<Program> localizer) : ControllerBase
 {
-    readonly FileExtensionContentTypeProvider _extProvider = new();
+    private readonly FileExtensionContentTypeProvider _extProvider = new();
 
     /// <summary>
     /// File retrieval interface
@@ -53,7 +52,7 @@ public class AssetsController(
 
         if (!await storage.ExistsAsync(path, token))
         {
-            var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "0.0.0.0";
+            var ip = HttpContext.Connection.RemoteIpAddress;
             logger.Log(StaticLocalizer[nameof(Resources.Program.Assets_FileNotFound), hash[..8], filename], ip,
                 TaskStatus.NotFound,
                 LogLevel.Warning);

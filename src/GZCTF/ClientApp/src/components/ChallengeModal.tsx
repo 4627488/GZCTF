@@ -13,18 +13,73 @@ import {
   ScrollAreaAutosize,
   Input,
 } from '@mantine/core'
-import { mdiCalendarClockOutline, mdiLightbulbOnOutline, mdiOpenInNew, mdiPackageVariantClosed, mdiSnowflake } from '@mdi/js'
-import Icon from '@mdi/react'
-import { FC, useEffect, useState, useMemo } from 'react'
+import { mdiCalendarClockOutline, mdiSnowflake, mdiLightbulbOnOutline, mdiOpenInNew, mdiPackageVariantClosed } from '@mdi/js'
+import { Icon } from '@mdi/react'
+import dayjs from 'dayjs'
+import duration from 'dayjs/plugin/duration'
+import { FC, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InstanceEntry } from '@Components/InstanceEntry'
 import { ContentPlaceholder, InlineMarkdown, Markdown } from '@Components/MarkdownRenderer'
+import { useLanguage } from '@Utils/I18n'
 import { ChallengeCategoryItemProps } from '@Utils/Shared'
+import { useSyncOnChange } from '@Hooks/useSyncOnChange'
 import { ChallengeDetailModel, ChallengeType } from '@Api'
 import classes from '@Styles/ChallengeModal.module.css'
 import misc from '@Styles/Misc.module.css'
-import dayjs from 'dayjs'
-import { useLanguage } from '@Utils/I18n'
+
+dayjs.extend(duration)
+
+const pickPlaceholder = (placeholders: string[]) => placeholders[Math.floor(Math.random() * placeholders.length)]
+
+interface ChallengeDeadlineNoticeProps {
+  deadline: dayjs.Dayjs
+  onExpiredChange: (expired: boolean) => void
+}
+
+const ChallengeDeadlineNotice: FC<ChallengeDeadlineNoticeProps> = ({ deadline, onExpiredChange }) => {
+  const { t } = useTranslation()
+  const [now, setNow] = useState(dayjs())
+  const { locale } = useLanguage()
+
+  useSyncOnChange([deadline], () => setNow(dayjs()))
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(dayjs()), 1000)
+    return () => clearInterval(timer)
+  }, [deadline])
+
+  useEffect(() => {
+    onExpiredChange(now.isAfter(deadline))
+  }, [now, deadline, onExpiredChange])
+
+  if (now.isAfter(deadline)) {
+    return null
+  }
+
+  const formattedDeadline = useMemo(() => deadline.locale(locale).format('L LTS'), [deadline, locale])
+
+  const diff = deadline.diff(now)
+  const duration = dayjs.duration(diff)
+  const countdownText = `${Math.floor(duration.asHours())}:${duration.format('mm:ss')}`
+
+  return (
+    <Group gap="xs" justify="space-between" wrap="nowrap">
+      <Text fw="bold" size="sm">
+        {t('challenge.content.deadline.remaining')}&nbsp;
+        <Text span ff="monospace" fw="bold" size="sm" c="brand">
+          {countdownText}
+        </Text>
+      </Text>
+      <Text fw="bold" size="xs" c="dimmed">
+        {t('challenge.content.deadline.label')}&nbsp;
+        <Text span ff="monospace" c="dimmed" fw="bold" size="xs">
+          {formattedDeadline}
+        </Text>
+      </Text>
+    </Group>
+  )
+}
 
 export interface ChallengeModalProps extends ModalProps {
   challenge?: ChallengeDetailModel
@@ -32,6 +87,8 @@ export interface ChallengeModalProps extends ModalProps {
   solved?: boolean
   disabled?: boolean
   gameTitle?: string
+  gameEnded?: boolean
+  practiceMode?: boolean
   flag: string
   setFlag: (value: string | React.ChangeEvent<any> | null | undefined) => void
   onCreate: () => void
@@ -48,6 +105,8 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
     solved,
     disabled,
     gameTitle,
+    gameEnded,
+    practiceMode,
     flag,
     setFlag,
     onCreate,
@@ -59,22 +118,25 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
   } = props
   const { t } = useTranslation()
   const theme = useMantineTheme()
+  const { locale } = useLanguage()
 
   const placeholders = t('challenge.content.flag_placeholders', {
     returnObjects: true,
   }) as string[]
 
-  const [placeholder, setPlaceholder] = useState('')
-  useEffect(() => {
-    setPlaceholder(placeholders[Math.floor(Math.random() * placeholders.length)])
-  }, [challenge])
+  const [placeholder, setPlaceholder] = useState(pickPlaceholder(placeholders))
+  useSyncOnChange([challenge], () => setPlaceholder(pickPlaceholder(placeholders)))
+
+  const deadlineTime = useMemo(() => (challenge?.deadline ? dayjs(challenge.deadline) : null), [challenge])
+  const [isDeadlinePassed, setIsDeadlinePassed] = useState(() => (deadlineTime ? dayjs().isAfter(deadlineTime) : false))
+
+  useSyncOnChange([deadlineTime], () => setIsDeadlinePassed(deadlineTime ? dayjs().isAfter(deadlineTime) : false))
 
   const isLimitReached = (challenge?.limit && (challenge.attempts ?? 0) >= challenge.limit) || false
 
   const isContainer =
     challenge?.type === ChallengeType.StaticContainer || challenge?.type === ChallengeType.DynamicContainer
 
-  const { locale } = useLanguage()
   const freezeInfo = useMemo(() => {
     if (!challenge?.scoreFreezeTimeUtc) return null
     const freeze = dayjs(challenge.scoreFreezeTimeUtc)
@@ -95,7 +157,7 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
     <Stack gap="xs">
       <Group wrap="nowrap" w="100%" justify="space-between" gap="sm">
         <Group wrap="nowrap" gap="sm" w="calc(100% - 6.75rem)">
-          {cateData && <Icon path={cateData.icon} size={1.2} color={theme.colors[cateData?.color][5]} />}
+          {cateData && <Icon path={cateData.icon} size={1.2} color={theme.colors[cateData.color][5]} />}
           <Title order={4} lineClamp={1}>
             {challenge?.title ?? ''}
           </Title>
@@ -128,6 +190,11 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
         </>
       )}
     </ScrollAreaAutosize>
+  )
+
+  const withDeadline = deadlineTime && !isDeadlinePassed
+  const deadline = withDeadline && (
+    <ChallengeDeadlineNotice deadline={deadlineTime} onExpiredChange={setIsDeadlinePassed} />
   )
 
   const withAttachment = !!challenge?.context?.url || onDownload
@@ -179,7 +246,11 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
     if (typeof challenge?.attempts !== 'number' || solved) return null
 
     let content = null
-    if (challenge?.limit) {
+    if (deadlineTime && isDeadlinePassed) {
+      content = t('challenge.content.deadline.expired', {
+        deadline: deadlineTime.locale(locale).format('L LTS'),
+      })
+    } else if (challenge?.limit) {
       const remaining = challenge.limit - challenge.attempts
       if (remaining > 0) {
         content = t('challenge.content.attempts.remaining', { remaining })
@@ -191,13 +262,17 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
     }
 
     return <Input.Label>{content}</Input.Label>
-  }, [challenge?.attempts, challenge?.limit, solved, t])
+  }, [challenge, solved, deadlineTime, locale, isDeadlinePassed, t])
 
   const inputValue = solved
     ? t('challenge.content.already_solved')
     : isLimitReached
       ? t('challenge.content.attempts.placeholder')
       : flag
+
+  // Allow submission if deadline not passed OR (game ended AND practice mode enabled)
+  const canSubmitDespiteDeadline = !isDeadlinePassed || (gameEnded && practiceMode)
+  const inputDisabled = disabled || solved || isLimitReached || !canSubmitDespiteDeadline
 
   const footer = (
     <Stack gap="xs" className={classes.footer}>
@@ -210,14 +285,19 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
           {freezeInfo.message}
         </Alert>
       )}
-      {(withAttachment || withInstance) && <Divider />}
-      {attachment}
-      {instance}
-      <Divider label={attemptsInfo} />
+      {(withAttachment || withInstance || withDeadline) && (
+        <>
+          <Divider mb={attemptsInfo ? '0.2rem' : undefined} />
+          {attachment}
+          {instance}
+          {deadline}
+        </>
+      )}
+      <Divider label={attemptsInfo} my={attemptsInfo ? '-0.4rem' : undefined} />
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!solved) {
+          if (!solved && canSubmitDespiteDeadline) {
             onSubmitFlag()
           }
         }}
@@ -226,11 +306,11 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
           <TextInput
             placeholder={placeholder}
             value={inputValue}
-            disabled={disabled || solved || isLimitReached}
+            disabled={inputDisabled}
             onChange={setFlag}
             classNames={{ root: misc.flexGrow, input: misc.ffmono }}
           />
-          <Button miw="6rem" type="submit" disabled={disabled || solved || isLimitReached}>
+          <Button miw="6rem" type="submit" disabled={inputDisabled}>
             {t('challenge.button.submit_flag')}
           </Button>
         </Group>

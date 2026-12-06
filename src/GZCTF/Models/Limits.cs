@@ -48,6 +48,16 @@ public static class Limits
     public const int MinPasswordLength = 6;
 
     /// <summary>
+    /// Maximum passkey display name length
+    /// </summary>
+    public const int MaxPasskeyNameLength = 100;
+
+    /// <summary>
+    /// Maximum serialized WebAuthn credential length
+    /// </summary>
+    public const int MaxPasskeyCredentialLength = 65536;
+
+    /// <summary>
     /// 文件哈希长度
     /// </summary>
     public const int FileHashLength = 64;
@@ -86,4 +96,9 @@ public static class Limits
     /// 最大日志状态长度
     /// </summary>
     public const int MaxLogStatusLength = 10;
+
+    /// <summary>
+    /// 分组名称最大长度
+    /// </summary>
+    public const int MaxDivisionNameLength = 31;
 }

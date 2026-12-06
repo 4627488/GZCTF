@@ -14,12 +14,13 @@ import {
   TextInput,
   Title,
 } from '@mantine/core'
-import { DatePickerInput, TimeInput } from '@mantine/dates'
+import { DatePickerInput, DateTimePicker, TimeInput } from '@mantine/dates'
 import { useModals } from '@mantine/modals'
 import { showNotification } from '@mantine/notifications'
 import { mdiCheck, mdiContentSaveOutline, mdiDatabaseEditOutline, mdiDeleteOutline, mdiEyeOutline } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import { FC, useEffect, useState } from 'react'
+import dayjs from 'dayjs'
+import { FC, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { HintList } from '@Components/HintList'
@@ -28,7 +29,7 @@ import { ChallengePreviewModal } from '@Components/admin/ChallengePreviewModal'
 import { SwitchLabel } from '@Components/admin/SwitchLabel'
 import { WithChallengeEdit } from '@Components/admin/WithChallengeEdit'
 import { ScoreFunc } from '@Components/charts/ScoreFunc'
-import { showErrorMsg } from '@Utils/Shared'
+import { getInputNumber, NetworkModeItem, NetworkModeList, showErrorMsg, useNetworkModeMap } from '@Utils/Shared'
 import {
   ChallengeCategoryItem,
   useChallengeCategoryLabelMap,
@@ -38,9 +39,9 @@ import {
 } from '@Utils/Shared'
 import { useEditChallenge, useEditChallenges } from '@Hooks/useEdit'
 import { useGame } from '@Hooks/useGame'
-import api, { ChallengeCategory, ChallengeType, ChallengeUpdateModel } from '@Api'
+import { useSyncOnChange } from '@Hooks/useSyncOnChange'
+import api, { ChallengeCategory, ChallengeType, ChallengeUpdateModel, NetworkMode } from '@Api'
 import misc from '@Styles/Misc.module.css'
-import dayjs from 'dayjs'
 
 const GameChallengeEdit: FC = () => {
   const navigate = useNavigate()
@@ -52,12 +53,17 @@ const GameChallengeEdit: FC = () => {
   const { challenges, mutate: mutateChals } = useEditChallenges(numId)
 
   const [challengeInfo, setChallengeInfo] = useState<ChallengeUpdateModel>({ ...challenge })
+  const [deadline, setDeadline] = useState<dayjs.Dayjs | null>(
+    challenge?.deadlineUtc ? dayjs(challenge?.deadlineUtc) : null
+  )
+
   const [disabled, setDisabled] = useState(false)
 
   const [minRate, setMinRate] = useState((challenge?.minScoreRate ?? 0.25) * 100)
   const [category, setCategory] = useState<string | null>(challenge?.category ?? ChallengeCategory.Misc)
+  const [networkMode, setNetworkMode] = useState<string | null>(challenge?.networkMode ?? NetworkMode.Open)
   const [type, setType] = useState<string | null>(challenge?.type ?? ChallengeType.StaticAttachment)
-  const [currentAcceptCount, setCurrentAcceptCount] = useState(0)
+  const [currentAcceptCount, setCurrentAcceptCount] = useState(challenge?.acceptedCount ?? 0)
   const [previewOpened, setPreviewOpened] = useState(false)
   const [scoreFreezeEnabled, setScoreFreezeEnabled] = useState<boolean>(Boolean(challenge?.scoreFreezeTimeUtc))
   const [scoreFreezeTime, setScoreFreezeTime] = useState<dayjs.Dayjs | null>(
@@ -67,20 +73,23 @@ const GameChallengeEdit: FC = () => {
   const modals = useModals()
   const challengeTypeLabelMap = useChallengeTypeLabelMap()
   const challengeCategoryLabelMap = useChallengeCategoryLabelMap()
+  const networkModeLabelMap = useNetworkModeMap()
 
   const { t } = useTranslation()
 
-  useEffect(() => {
+  useSyncOnChange([challenge], () => {
     if (challenge) {
       setChallengeInfo({ ...challenge, clearScoreFreezeTime: undefined })
       setCategory(challenge.category)
       setType(challenge.type)
       setMinRate((challenge?.minScoreRate ?? 0.25) * 100)
       setCurrentAcceptCount(challenge.acceptedCount)
+      setDeadline(challenge.deadlineUtc ? dayjs(challenge.deadlineUtc) : null)
+      setNetworkMode(challenge.networkMode ?? NetworkMode.Open)
       setScoreFreezeEnabled(Boolean(challenge.scoreFreezeTimeUtc))
       setScoreFreezeTime(challenge.scoreFreezeTimeUtc ? dayjs(challenge.scoreFreezeTimeUtc) : null)
     }
-  }, [challenge])
+  })
 
   const onUpdate = async (challenge: ChallengeUpdateModel, noFeedback?: boolean) => {
     if (!challenge) return
@@ -89,6 +98,7 @@ const GameChallengeEdit: FC = () => {
     try {
       const res = await api.edit.editUpdateGameChallenge(numId, numCId, {
         ...challenge,
+        deadlineUtc: deadline ? deadline.valueOf() : 0,
         isEnabled: undefined,
       })
       if (!noFeedback) {
@@ -234,7 +244,7 @@ const GameChallengeEdit: FC = () => {
   return (
     <WithChallengeEdit
       isLoading={!challenge}
-      headProps={{ justify: 'apart' }}
+      contentPos="space-between"
       backUrl={`/admin/games/${id}/challenges`}
       head={
         <>
@@ -297,7 +307,7 @@ const GameChallengeEdit: FC = () => {
       }
     >
       <Stack>
-        <Grid columns={4}>
+        <Grid columns={3}>
           <Grid.Col span={1}>
             <TextInput
               label={t('admin.content.games.challenges.title')}
@@ -344,32 +354,6 @@ const GameChallengeEdit: FC = () => {
                 const data = challengeCategoryLabelMap.get(category)
                 return { value: category, label: data?.name, ...data } as ComboboxItem
               })}
-            />
-          </Grid.Col>
-          <Grid.Col span={1}>
-            <NumberInput
-              label={
-                <Group gap="sm" wrap="nowrap">
-                  <Text size="sm">{t('admin.content.games.challenges.submission_limit.label')}</Text>
-                  <Text size="xs" c="dimmed">
-                    {t('admin.content.games.challenges.submission_limit.description')}
-                  </Text>
-                </Group>
-              }
-              placeholder={t('admin.content.games.challenges.submission_limit.placeholder')}
-              min={0}
-              max={10000}
-              disabled={disabled}
-              stepHoldDelay={500}
-              stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
-              value={challengeInfo?.submissionLimit || undefined}
-              onChange={(e) => {
-                if (typeof e === 'number') {
-                  setChallengeInfo({ ...challengeInfo, submissionLimit: e })
-                } else if (e === '') {
-                  setChallengeInfo({ ...challengeInfo, submissionLimit: 0 })
-                }
-              }}
             />
           </Grid.Col>
           <Grid.Col span={2}>
@@ -443,9 +427,7 @@ const GameChallengeEdit: FC = () => {
               )}
             </Stack>
           </Grid.Col>
-        </Grid>
-        <Grid columns={3}>
-          <Grid.Col span={3}>
+          <Grid.Col span={2}>
             <Textarea
               w="100%"
               label={
@@ -463,6 +445,38 @@ const GameChallengeEdit: FC = () => {
               maxRows={5}
               onChange={(e) => setChallengeInfo({ ...challengeInfo, content: e.target.value })}
             />
+          </Grid.Col>
+          <Grid.Col span={1}>
+            <Stack gap="0.425625rem">
+              <NumberInput
+                label={t('admin.content.games.challenges.submission_limit.label')}
+                description={t('admin.content.games.challenges.submission_limit.description')}
+                placeholder={t('admin.content.games.challenges.submission_limit.placeholder')}
+                min={0}
+                max={10000}
+                disabled={disabled}
+                stepHoldDelay={500}
+                stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
+                value={challengeInfo?.submissionLimit || undefined}
+                onChange={(e) => {
+                  const number = getInputNumber(e)
+                  if (isNaN(number)) return
+                  setChallengeInfo({ ...challengeInfo, submissionLimit: number })
+                }}
+              />
+              <DateTimePicker
+                label={t('admin.content.games.challenges.deadline.label')}
+                placeholder={t('admin.content.games.challenges.deadline.placeholder')}
+                size="sm"
+                value={deadline?.toDate()}
+                valueFormat="L LT"
+                disabled={disabled}
+                clearable
+                onChange={(e) => {
+                  setDeadline(e ? dayjs(e) : null)
+                }}
+              />
+            </Stack>
           </Grid.Col>
           <Grid.Col span={1}>
             <Stack gap="sm">
@@ -493,7 +507,11 @@ const GameChallengeEdit: FC = () => {
                   stepHoldDelay={500}
                   stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
                   value={challengeInfo?.originalScore ?? 500}
-                  onChange={(e) => typeof e !== 'string' && setChallengeInfo({ ...challengeInfo, originalScore: e })}
+                  onChange={(e) => {
+                    const number = getInputNumber(e)
+                    if (isNaN(number)) return
+                    setChallengeInfo({ ...challengeInfo, originalScore: number })
+                  }}
                 />
                 <NumberInput
                   label={t('admin.content.games.challenges.difficulty')}
@@ -506,7 +524,11 @@ const GameChallengeEdit: FC = () => {
                   value={challengeInfo?.difficulty ?? 100}
                   stepHoldDelay={500}
                   stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
-                  onChange={(e) => typeof e !== 'string' && setChallengeInfo({ ...challengeInfo, difficulty: e })}
+                  onChange={(e) => {
+                    const number = getInputNumber(e, true)
+                    if (isNaN(number)) return
+                    setChallengeInfo({ ...challengeInfo, difficulty: number })
+                  }}
                 />
               </Group>
               <Input.Wrapper label={t('admin.content.games.challenges.min_score_radio.label')} h="3.8rem" required>
@@ -568,6 +590,22 @@ const GameChallengeEdit: FC = () => {
                   onChange={(e) => setChallengeInfo({ ...challengeInfo, containerImage: e.target.value })}
                   classNames={{ root: misc.flexGrow }}
                 />
+                <NumberInput
+                  label={t('admin.content.games.challenges.service_port.label')}
+                  min={1}
+                  max={65535}
+                  w="8rem"
+                  required
+                  disabled={disabled}
+                  stepHoldDelay={500}
+                  stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
+                  value={challengeInfo.exposePort ?? 80}
+                  onChange={(e) => {
+                    const number = getInputNumber(e)
+                    if (isNaN(number)) return
+                    setChallengeInfo({ ...challengeInfo, exposePort: number })
+                  }}
+                />
                 <Button
                   miw="8rem"
                   color={challenge?.testContainer ? 'orange' : 'green'}
@@ -592,19 +630,21 @@ const GameChallengeEdit: FC = () => {
               />
             </Grid.Col>
             <Grid.Col span={2}>
-              <NumberInput
-                label={t('admin.content.games.challenges.service_port.label')}
-                description={t('admin.content.games.challenges.service_port.description')}
-                min={1}
-                max={65535}
+              <Select
                 required
+                label={t('admin.content.games.challenges.network_mode.label')}
+                description={t('admin.content.games.challenges.network_mode.description')}
+                value={networkMode ?? NetworkMode.Open}
                 disabled={disabled}
-                stepHoldDelay={500}
-                stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
-                value={challengeInfo.containerExposePort ?? 1}
-                onChange={(e) =>
-                  typeof e !== 'string' && setChallengeInfo({ ...challengeInfo, containerExposePort: e })
-                }
+                onChange={(e) => {
+                  setNetworkMode(e)
+                  setChallengeInfo({ ...challengeInfo, networkMode: e as NetworkMode })
+                }}
+                renderOption={NetworkModeItem}
+                data={NetworkModeList.map((mode) => {
+                  const data = networkModeLabelMap.get(mode)
+                  return { value: mode, ...data } as ComboboxItem
+                })}
               />
             </Grid.Col>
             <Grid.Col span={2}>
@@ -618,7 +658,11 @@ const GameChallengeEdit: FC = () => {
                 stepHoldDelay={500}
                 stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
                 value={challengeInfo.cpuCount ?? 1}
-                onChange={(e) => typeof e !== 'string' && setChallengeInfo({ ...challengeInfo, cpuCount: e })}
+                onChange={(e) => {
+                  const number = getInputNumber(e)
+                  if (isNaN(number)) return
+                  setChallengeInfo({ ...challengeInfo, cpuCount: number })
+                }}
               />
             </Grid.Col>
             <Grid.Col span={2}>
@@ -632,21 +676,29 @@ const GameChallengeEdit: FC = () => {
                 stepHoldDelay={500}
                 stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
                 value={challengeInfo.memoryLimit ?? 32}
-                onChange={(e) => typeof e !== 'string' && setChallengeInfo({ ...challengeInfo, memoryLimit: e })}
+                onChange={(e) => {
+                  const number = getInputNumber(e)
+                  if (isNaN(number)) return
+                  setChallengeInfo({ ...challengeInfo, memoryLimit: number })
+                }}
               />
             </Grid.Col>
             <Grid.Col span={2}>
               <NumberInput
                 label={t('admin.content.games.challenges.storage_limit.label')}
                 description={t('admin.content.games.challenges.storage_limit.description')}
-                min={128}
+                min={0}
                 max={1048576}
                 required
                 disabled={disabled}
                 stepHoldDelay={500}
                 stepHoldInterval={(t) => Math.max(1000 / t ** 2, 25)}
-                value={challengeInfo.storageLimit ?? 128}
-                onChange={(e) => typeof e !== 'string' && setChallengeInfo({ ...challengeInfo, storageLimit: e })}
+                value={challengeInfo.storageLimit ?? 32}
+                onChange={(e) => {
+                  const number = getInputNumber(e)
+                  if (isNaN(number)) return
+                  setChallengeInfo({ ...challengeInfo, storageLimit: number })
+                }}
               />
             </Grid.Col>
             <Grid.Col span={4} display="flex" className={misc.alignCenter}>
@@ -668,16 +720,17 @@ const GameChallengeEdit: FC = () => {
           title: tryDefault([challengeInfo?.title, challenge?.title], ''),
           content: tryDefault([challengeInfo?.content, challenge?.content]),
           hints: tryDefault([challengeInfo?.hints, challenge?.hints], []),
-          score: tryDefault([challengeInfo?.originalScore, challenge?.originalScore], 500),
+          score: tryDefault([challengeInfo?.originalScore, challenge?.originalScore], 0),
           limit: tryDefault([challengeInfo?.submissionLimit, challenge?.submissionLimit], 0),
           category: category as ChallengeCategory,
+          deadline: deadline ? deadline.valueOf() : undefined,
           type: challenge?.type ?? ChallengeType.StaticAttachment,
         }}
         opened={previewOpened}
         onClose={() => setPreviewOpened(false)}
-        cateData={
-          challengeCategoryLabelMap.get((challengeInfo?.category as ChallengeCategory) ?? ChallengeCategory.Misc)!
-        }
+        cateData={challengeCategoryLabelMap.get(
+          (challengeInfo?.category as ChallengeCategory) ?? ChallengeCategory.Misc
+        )!}
       />
     </WithChallengeEdit>
   )

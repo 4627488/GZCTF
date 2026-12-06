@@ -9,51 +9,49 @@ namespace GZCTF.Services.Container;
 public class ContainerProviderMetadata
 {
     /// <summary>
-    /// 公共访问入口
+    /// The public entry address for accessing the containers
     /// </summary>
     public string PublicEntry { get; set; } = string.Empty;
 
     /// <summary>
-    /// 端口映射类型
+    /// Port mapping type
     /// </summary>
     public ContainerPortMappingType PortMappingType { get; set; } = ContainerPortMappingType.Default;
 
     /// <summary>
-    /// 是否直接暴露端口
+    /// Whether to expose ports directly
     /// </summary>
     public bool ExposePort => PortMappingType == ContainerPortMappingType.Default;
 }
 
 public static class ContainerServiceExtension
 {
-    internal static IServiceCollection AddContainerService(this IServiceCollection services,
-        IConfiguration configuration)
+    extension(IServiceCollection services)
     {
-        var config = configuration.GetSection(nameof(ContainerProvider)).Get<ContainerProvider>() ??
-                     new();
-
-        // FIXME: custom IPortMapper
-        return services.AddProvider(config).AddManager(config);
-    }
-
-    static IServiceCollection AddProvider(this IServiceCollection services, ContainerProvider config) =>
-        config.Type switch
+        internal IServiceCollection AddContainerService(IConfiguration configuration)
         {
-            ContainerProviderType.Docker => services
-                .AddSingleton<IContainerProvider<DockerClient, DockerMetadata>, DockerProvider>(),
-            ContainerProviderType.Kubernetes => services
-                .AddSingleton<IContainerProvider<Kubernetes, KubernetesMetadata>, KubernetesProvider>(),
-            _ => services
-        };
+            var config = configuration.GetSection(nameof(ContainerProvider)).Get<ContainerProvider>() ??
+                         new();
 
-    static IServiceCollection AddManager(this IServiceCollection services, ContainerProvider config)
-    {
-        if (config.Type == ContainerProviderType.Kubernetes)
-            return services.AddSingleton<IContainerManager, KubernetesManager>();
+            // FIXME: custom IPortMapper
+            return services.AddProvider(config).AddManager(config);
+        }
 
-        if (config.DockerConfig?.SwarmMode is true)
-            return services.AddSingleton<IContainerManager, SwarmManager>();
+        private IServiceCollection AddProvider(ContainerProvider config) =>
+            config.Type switch
+            {
+                ContainerProviderType.Docker => services
+                    .AddSingleton<IContainerProvider<DockerClient, DockerMetadata>, DockerProvider>(),
+                ContainerProviderType.Kubernetes => services
+                    .AddSingleton<IContainerProvider<Kubernetes, KubernetesMetadata>, KubernetesProvider>(),
+                _ => services
+            };
 
-        return services.AddSingleton<IContainerManager, DockerManager>();
+        private IServiceCollection AddManager(ContainerProvider config)
+            => config.Type switch
+            {
+                ContainerProviderType.Kubernetes => services.AddSingleton<IContainerManager, KubernetesManager>(),
+                _ => services.AddSingleton<IContainerManager, DockerManager>()
+            };
     }
 }

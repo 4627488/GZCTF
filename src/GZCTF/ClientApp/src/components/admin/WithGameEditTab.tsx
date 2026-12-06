@@ -5,10 +5,11 @@ import {
   mdiFileDocumentCheckOutline,
   mdiFlagOutline,
   mdiKeyboardBackspace,
+  mdiTagOutline,
   mdiTextBoxOutline,
 } from '@mdi/js'
 import { Icon } from '@mdi/react'
-import React, { FC, useEffect, useState } from 'react'
+import React, { FC, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, Link, useNavigate, useParams } from 'react-router'
 import { AdminPage } from '@Components/admin/AdminPage'
@@ -40,19 +41,17 @@ export const WithGameEditTab: FC<GameEditTabProps> = ({
     { icon: mdiTextBoxOutline, title: t('admin.tab.games.info'), path: 'info' },
     { icon: mdiBullhornOutline, title: t('admin.tab.games.notices'), path: 'notices' },
     { icon: mdiFlagOutline, title: t('admin.tab.games.challenges'), path: 'challenges' },
+    { icon: mdiTagOutline, title: t('admin.tab.games.divisions'), path: 'divisions' },
     { icon: mdiAccountGroupOutline, title: t('admin.tab.games.review'), path: 'review' },
     { icon: mdiFileDocumentCheckOutline, title: t('admin.tab.games.writeups'), path: 'writeups' },
   ]
 
   const getTab = (path: string) => pages.find((page) => path.includes(page.path))
 
-  const [activeTab, setActiveTab] = useState(getTab(location.pathname)?.path ?? pages[0].path)
+  const activeTab = getTab(location.pathname)?.path ?? pages[0].path
 
   useEffect(() => {
-    const tab = getTab(location.pathname)
-    if (tab) {
-      setActiveTab(tab.path ?? '')
-    } else {
+    if (!getTab(location.pathname)) {
       navigate(pages[0].path)
     }
   }, [location])
