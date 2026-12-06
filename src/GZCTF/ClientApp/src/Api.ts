@@ -1418,9 +1418,10 @@ export interface ChallengeInfoModel {
   deadlineUtc?: number | null;
   /** Whether this challenge is an Agent-only mirror */
   isAgentOnly?: boolean;
+  /** Source challenge ID if this is an Agent-only mirror */
+  sourceChallengeId?: number | null;
   /** Whether Agent mode is enabled on this source challenge */
   enableAgentMode?: boolean;
-  sourceChallengeId?: number | null;
   agentMirrorChallengeId?: number | null;
 }
 
@@ -1809,6 +1810,8 @@ export interface ChallengeItem {
   score: number;
   /** Whether this challenge is an Agent-only mirror */
   isAgentOnly?: boolean;
+  /** Source challenge ID if this is an Agent-only mirror */
+  sourceChallengeId?: number | null;
   /** Submission type (unsolved, first blood, second blood, third blood, or others) */
   type: SubmissionType;
   /** Username of the solver */
@@ -1867,6 +1870,8 @@ export interface ChallengeInfo {
   score: number;
   /** Whether this challenge is an Agent-only mirror */
   isAgentOnly?: boolean;
+  /** Source challenge ID if this is an Agent-only mirror */
+  sourceChallengeId?: number | null;
   /**
    * Number of teams that solved the challenge
    * @format int32

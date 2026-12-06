@@ -291,6 +291,11 @@ public partial class ChallengeItem
     public bool IsAgentOnly { get; set; }
 
     /// <summary>
+    /// Source challenge ID if this is an Agent-only mirror
+    /// </summary>
+    public int? SourceChallengeId { get; set; }
+
+    /// <summary>
     /// Submission type (unsolved, first blood, second blood, third blood, or others)
     /// </summary>
     [Required]
@@ -348,6 +353,11 @@ public partial class ChallengeInfo
     /// Whether this challenge is an Agent-only mirrored challenge
     /// </summary>
     public bool IsAgentOnly { get; set; }
+
+    /// <summary>
+    /// Source challenge ID if this is an Agent-only mirror
+    /// </summary>
+    public int? SourceChallengeId { get; set; }
 
     /// <summary>
     /// Number of teams that solved the challenge

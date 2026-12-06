@@ -53,7 +53,18 @@ export const ChallengePanel: FC = () => {
     getInitialValueInEffect: false,
   })
 
-  const allChallenges = Object.values(challenges ?? {}).flat()
+  const rawAllChallenges = Object.values(challenges ?? {}).flat()
+  // Pair Agent-only mirror challenges back onto their source challenge so only 1 card is rendered
+  const agentMirrorBySource = new Map<number, ChallengeInfo>()
+  for (const c of rawAllChallenges) {
+    if (c.isAgentOnly && c.sourceChallengeId != null) {
+      agentMirrorBySource.set(c.sourceChallengeId, c)
+    }
+  }
+  const isPairedAgentMirror = (c: ChallengeInfo) =>
+    Boolean(c.isAgentOnly && c.sourceChallengeId != null && rawAllChallenges.some((s) => s.id === c.sourceChallengeId))
+
+  const allChallenges = rawAllChallenges.filter((c) => !isPairedAgentMirror(c))
   const now = dayjs()
   const isChallengeFrozen = (chal: ChallengeInfo) => {
     const freezeTime = chal.scoreFreezeTimeUtc ?? game?.end
@@ -63,10 +74,15 @@ export const ChallengePanel: FC = () => {
 
   const currentChallenges =
     challenges &&
-    (activeTab !== 'All' ? (challenges[activeTab] ?? []) : allChallenges)
+    (activeTab !== 'All'
+      ? (challenges[activeTab] ?? []).filter((c) => !isPairedAgentMirror(c))
+      : allChallenges
+    )
       .filter((chal) => {
-        const solvedEntry = teamInfo?.rank?.solvedChallenges?.find((c) => c.id === chal.id)
-        if (hideSolved && solvedEntry) return false
+        const manualSolved = Boolean(teamInfo?.rank?.solvedChallenges?.find((c) => c.id === chal.id))
+        const mirror = agentMirrorBySource.get(chal.id)
+        const agentSolved = mirror ? Boolean(teamInfo?.rank?.solvedChallenges?.find((c) => c.id === mirror.id)) : true
+        if (hideSolved && manualSolved && agentSolved) return false
         if (hideFrozen && isChallengeFrozen(chal)) return false
         return true
       })
@@ -230,7 +246,7 @@ export const ChallengePanel: FC = () => {
                       {data?.name}
                     </Text>
                     <Text fz="sm" fw="bold">
-                      {challenges && challenges[tab].length}
+                      {challenges && challenges[tab].filter((c) => !isPairedAgentMirror(c)).length}
                     </Text>
                   </Group>
                 </Tabs.Tab>
@@ -265,6 +281,11 @@ export const ChallengePanel: FC = () => {
             {currentChallenges?.map((chal) => {
               const status = teamInfo?.rank?.solvedChallenges?.find((c) => c.id === chal.id)?.type
               const solved = status !== SubmissionType.Unaccepted && status !== undefined
+              const mirror = agentMirrorBySource.get(chal.id)
+              const agentStatus = mirror
+                ? teamInfo?.rank?.solvedChallenges?.find((c) => c.id === mirror.id)?.type
+                : undefined
+              const agentSolved = agentStatus !== SubmissionType.Unaccepted && agentStatus !== undefined
               const frozen = isChallengeFrozen(chal)
 
               return (
@@ -280,6 +301,8 @@ export const ChallengePanel: FC = () => {
                     window.location.hash = `#${chal.id}-${encodeURIComponent(chal.title?.replace(/ /g, '-') ?? '')}`
                   }}
                   solved={solved}
+                  hasAgentMode={Boolean(mirror)}
+                  agentSolved={agentSolved}
                   status={status}
                   frozen={frozen}
                   teamId={teamInfo?.rank?.id}
@@ -319,6 +342,11 @@ export const ChallengePanel: FC = () => {
           gameEnded={dayjs(game?.end) < dayjs()}
           practiceMode={game?.practiceMode}
           status={teamInfo?.rank?.solvedChallenges?.find((c) => c.id === challenge?.id)?.type}
+          agentChallenge={agentMirrorBySource.get(challenge.id)}
+          agentSolved={Boolean(
+            agentMirrorBySource.get(challenge.id) &&
+              teamInfo?.rank?.solvedChallenges?.find((c) => c.id === agentMirrorBySource.get(challenge.id)?.id)
+          )}
           cateData={challengeCategoryLabelMap.get(
             (challenge?.category as ChallengeCategory) ?? ChallengeCategory.Misc
           )!}

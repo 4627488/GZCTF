@@ -371,6 +371,7 @@ public class GameRepository(
                         Category = c.Category,
                         Score = c.OriginalScore,
                         IsAgentOnly = c.IsAgentOnly,
+                        SourceChallengeId = c.SourceChallengeId,
                         SolvedCount = 0,
                         DeadlineUtc = c.DeadlineUtc,
                         ScoreFreezeTimeUtc = c.ScoreFreezeTimeUtc,

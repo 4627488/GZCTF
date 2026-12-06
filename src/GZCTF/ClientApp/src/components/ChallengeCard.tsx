@@ -14,7 +14,7 @@ import {
   useMantineTheme,
   useMantineColorScheme,
 } from '@mantine/core'
-import { mdiFlag, mdiSnowflake } from '@mdi/js'
+import { mdiAccountCheckOutline, mdiFlag, mdiRobotOutline, mdiSnowflake } from '@mdi/js'
 import { Icon } from '@mdi/react'
 import cx from 'clsx'
 import dayjs from 'dayjs'
@@ -30,6 +30,8 @@ import misc from '@Styles/Misc.module.css'
 interface ChallengeCardProps {
   challenge: ChallengeInfo
   solved?: boolean
+  hasAgentMode?: boolean
+  agentSolved?: boolean
   onClick?: () => void
   iconMap: Map<SubmissionType, PartialIconProps | undefined>
   colorMap: Map<SubmissionType, string | undefined>
@@ -39,7 +41,7 @@ interface ChallengeCardProps {
 }
 
 export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps) => {
-  const { challenge, solved, onClick, iconMap, teamId, colorMap, status, frozen } = props
+  const { challenge, solved, hasAgentMode, agentSolved, onClick, iconMap, teamId, colorMap, status, frozen } = props
   const challengeCategoryLabelMap = useChallengeCategoryLabelMap()
   const cateData = challengeCategoryLabelMap.get(challenge.category!)
   const theme = useMantineTheme()
@@ -70,12 +72,14 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
     return dayjs().isAfter(dayjs(challenge.deadline))
   }, [challenge.deadline])
 
+  const allModesSolved = hasAgentMode ? Boolean(solved && agentSolved) : Boolean(solved)
+
   return (
     <Card
       onClick={onClick}
       shadow="sm"
       className={cx(misc.hoverCard, classes.root)}
-      data-faded={solved || isFaded || undefined}
+      data-faded={allModesSolved || isFaded || undefined}
       data-frozen={isFrozen || undefined}
       style={frozenCardStyle}
       data-no-move
@@ -83,7 +87,33 @@ export const ChallengeCard: FC<ChallengeCardProps> = (props: ChallengeCardProps)
       <Stack gap="xs" pos="relative" style={{ zIndex: 99 }}>
         <Group h="30px" wrap="nowrap" justify="space-between" gap={4}>
           <ScrollingText text={challenge.title || ''} size="lg" />
-          {challenge.isAgentOnly && (
+          {hasAgentMode && (
+            <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
+              <Tooltip label={solved ? '手工模式：已解出' : '手工模式：未解出'}>
+                <Badge
+                  size="xs"
+                  color={solved ? 'teal' : 'gray'}
+                  variant={solved ? 'filled' : 'light'}
+                  leftSection={<Icon path={mdiAccountCheckOutline} size={0.55} />}
+                  px={5}
+                >
+                  手工
+                </Badge>
+              </Tooltip>
+              <Tooltip label={agentSolved ? 'Agent 模式：AI 已解出' : 'Agent 模式：AI 未解出'}>
+                <Badge
+                  size="xs"
+                  color={agentSolved ? 'violet' : 'gray'}
+                  variant={agentSolved ? 'filled' : 'light'}
+                  leftSection={<Icon path={mdiRobotOutline} size={0.55} />}
+                  px={5}
+                >
+                  AI
+                </Badge>
+              </Tooltip>
+            </Group>
+          )}
+          {!hasAgentMode && challenge.isAgentOnly && (
             <Badge size="xs" color="violet" variant="filled" style={{ flexShrink: 0 }}>
               AGENT
             </Badge>

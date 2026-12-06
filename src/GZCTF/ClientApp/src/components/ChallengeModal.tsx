@@ -96,6 +96,7 @@ export interface ChallengeModalProps extends ModalProps {
   onDestroy: () => void
   onSubmitFlag: () => void
   onDownload?: () => void
+  headerExtra?: React.ReactNode
 }
 
 export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
@@ -114,6 +115,7 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
     onDestroy,
     onDownload,
     onSubmitFlag,
+    headerExtra,
     ...modalProps
   } = props
   const { t } = useTranslation()
@@ -167,6 +169,7 @@ export const ChallengeModal: FC<ChallengeModalProps> = (props) => {
         </Text>
       </Group>
       <Divider size="md" color={cateData?.color} />
+      {headerExtra}
     </Stack>
   )
 
