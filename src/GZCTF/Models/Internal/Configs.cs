@@ -132,9 +132,9 @@ public class AgentPolicy
     public string LlmApiKey { get; set; } = string.Empty;
 
     /// <summary>
-    /// Default LLM model name (e.g. deepseek-chat or deepseek-reasoner)
+    /// Default LLM model name (e.g. deepseek-flash or deepseek-v4-pro)
     /// </summary>
-    public string LlmModel { get; set; } = "deepseek-chat";
+    public string LlmModel { get; set; } = "deepseek-flash";
 
     /// <summary>
     /// Maximum number of Agent runs per team per challenge (0 = unlimited)

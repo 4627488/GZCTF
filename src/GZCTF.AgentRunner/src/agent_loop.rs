@@ -238,7 +238,8 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
 
     let mut allowed_target: Option<(String, u16)> = None;
     let llm_url = format!("{}/chat/completions", req.llm_base_url.trim_end_matches('/'));
-    let is_thinking_model = req.llm_model.to_lowercase().contains("reasoner");
+    let model_lower = req.llm_model.to_lowercase();
+    let is_thinking_model = model_lower.contains("reasoner") || model_lower.contains("v4-pro");
 
     seq += 1;
     post_event(

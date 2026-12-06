@@ -445,10 +445,10 @@ const Configs: FC = () => {
             />
             <TextInput
               label="LLM 模型名称"
-              description="如 deepseek-chat 或 deepseek-reasoner"
-              placeholder="deepseek-chat"
+              description="如 deepseek-flash（推荐）或 deepseek-v4-pro"
+              placeholder="deepseek-flash"
               disabled={disabled}
-              value={agentPolicy?.llmModel ?? 'deepseek-chat'}
+              value={agentPolicy?.llmModel ?? 'deepseek-flash'}
               onChange={(e) => setAgentPolicy({ ...agentPolicy, llmModel: e.currentTarget.value })}
             />
             <NumberInput

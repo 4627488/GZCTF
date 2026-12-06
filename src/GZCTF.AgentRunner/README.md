@@ -3,7 +3,7 @@
 Lightweight sandboxed autonomous Agent runner for GZCTF.
 
 ## Features
-- **Tiny OpenAI-compatible Agent Loop**: Pre-configured for DeepSeek (`https://api.deepseek.com/v1`, `deepseek-chat` / `deepseek-reasoner` with streaming `reasoning_content` + `tool_calls`).
+- **Tiny OpenAI-compatible Agent Loop**: Pre-configured for DeepSeek (`https://api.deepseek.com/v1`, `deepseek-flash` / `deepseek-v4-pro` with streaming `reasoning_content` pass-back + `tool_calls`).
 - **2 Built-in Tools**:
   - `challenge_control`: Inspect challenge metadata/hints/attachments and start/stop/renew dynamic target containers.
   - `submit_flag`: Submit discovered flags directly to GZCTF for immediate verification.
