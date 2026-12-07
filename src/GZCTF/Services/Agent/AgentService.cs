@@ -390,6 +390,8 @@ public class AgentService(
         await agentHub.Clients.Group(AgentHub.RunGroup(run.Id))
             .ReceiveRunStatus(AgentRunSummaryModel.FromEntity(run));
 
+        await CleanupAgentContainerIfIdleAsync(run, token);
+
         return true;
     }
 
@@ -419,6 +421,36 @@ public class AgentService(
 
     private static bool IsTerminalStatus(AgentRunStatus status) =>
         status is AgentRunStatus.Solved or AgentRunStatus.Failed or AgentRunStatus.Timeout or AgentRunStatus.Cancelled;
+
+    private async Task CleanupAgentContainerIfIdleAsync(AgentRun run, CancellationToken token)
+    {
+        try
+        {
+            var hasOtherActiveRun = await dbContext.AgentRuns
+                .AsNoTracking()
+                .AnyAsync(r => r.Id != run.Id &&
+                               r.ParticipationId == run.ParticipationId &&
+                               r.ChallengeId == run.ChallengeId &&
+                               (r.Status == AgentRunStatus.Queued || r.Status == AgentRunStatus.Running), token);
+
+            if (hasOtherActiveRun)
+                return;
+
+            var instance = await dbContext.GameInstances
+                .Include(i => i.Container)
+                .FirstOrDefaultAsync(i => i.ParticipationId == run.ParticipationId &&
+                                          i.ChallengeId == run.ChallengeId, token);
+
+            if (instance?.Container is null)
+                return;
+
+            await containerRepository.DestroyContainer(instance.Container, token);
+        }
+        catch (Exception ex)
+        {
+            logger.LogErrorMessage(ex, $"Failed to reclaim Agent container after run {run.Id} ended");
+        }
+    }
 
     public async Task HandleStatusUpdateAsync(Guid runId, RunnerStatusCallbackRequest req, CancellationToken token = default)
     {
@@ -458,6 +490,9 @@ public class AgentService(
 
         await agentHub.Clients.Group(AgentHub.RunGroup(runId))
             .ReceiveRunStatus(AgentRunSummaryModel.FromEntity(run));
+
+        if (IsTerminalStatus(run.Status))
+            await CleanupAgentContainerIfIdleAsync(run, token);
     }
 
     public async Task<RunnerChallengeActionResponse> HandleChallengeActionAsync(
