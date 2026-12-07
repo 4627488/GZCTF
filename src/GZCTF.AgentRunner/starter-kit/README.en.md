@@ -81,6 +81,10 @@ For dynamic container challenges, the Agent first calls `challenge_control(actio
 extern "C" {
     fn host_http_request(req_ptr: i32, req_len: i32) -> i64;
     fn host_tcp_exchange(req_ptr: i32, req_len: i32) -> i64;
+    // Persistent multi-round TCP sessions (up to 4 handles per invoke, auto-closed on exit)
+    fn host_tcp_open() -> i64;
+    fn host_tcp_send_recv(req_ptr: i32, req_len: i32) -> i64;
+    fn host_tcp_close(handle: i32) -> i32;
 }
 ```
 
@@ -140,6 +144,28 @@ Opens a raw TCP connection to the active challenge container, writes an optional
   "error": null
 }
 ```
+
+### 4.3 Persistent Interactive TCP Sessions: `host_tcp_open` / `host_tcp_send_recv` / `host_tcp_close`
+For challenges requiring **multiple round-trips on the same TCP connection** (PoW, menu-driven Pwn, leak-then-exploit, interactive Crypto). Up to 4 concurrent handles per `invoke()`; any open handles are automatically closed when `invoke()` returns.
+
+1. **`env.host_tcp_open() -> i64`**: Opens a persistent TCP connection to the active challenge container:
+   ```json
+   { "ok": true, "handle": 1, "error": null }
+   ```
+2. **`env.host_tcp_send_recv(req_ptr, req_len) -> i64`**: Sends/receives on an open `handle` **without closing the socket**:
+   ```json
+   {
+     "handle": 1,
+     "send_utf8": "1\n",
+     "send_hex": null,
+     "read_until": ">>> ",
+     "read_timeout_ms": 2000,
+     "max_bytes": 16384
+   }
+   ```
+   - `read_until` (optional): Returns immediately as soon as the delimiter substring appears, avoiding unnecessary timeout waits.
+   - Response: `{ "ok": true, "recv_utf8": "...", "recv_hex": "...", "eof": false, "error": null }`.
+3. **`env.host_tcp_close(handle: i32) -> i32`**: Explicitly closes a handle (returns `1` if closed).
 
 > Full working example: `examples/target_http_tcp/src/lib.rs`.
 

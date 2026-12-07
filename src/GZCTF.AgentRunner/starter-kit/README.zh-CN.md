@@ -81,6 +81,10 @@ packed_i64 = ((ptr as u64) << 32) | (len as u64)
 extern "C" {
     fn host_http_request(req_ptr: i32, req_len: i32) -> i64;
     fn host_tcp_exchange(req_ptr: i32, req_len: i32) -> i64;
+    // 多轮交互式 TCP 长连接会话（最多同时 4 个句柄，invoke 结束自动回收）
+    fn host_tcp_open() -> i64;
+    fn host_tcp_send_recv(req_ptr: i32, req_len: i32) -> i64;
+    fn host_tcp_close(handle: i32) -> i32;
 }
 ```
 
@@ -140,6 +144,28 @@ extern "C" {
   "error": null
 }
 ```
+
+### 4.3 多轮交互式 TCP 长连接：`host_tcp_open` / `host_tcp_send_recv` / `host_tcp_close`
+适用于需要在**同一条 TCP 连接上反复收发**的题目（如 PoW 校验、菜单 Pwn、泄露地址后再发送 Payload、多轮交互式 Crypto）。单次 `invoke` 最多同时打开 4 条连接，工具返回后所有未关闭句柄会自动释放。
+
+1. **`env.host_tcp_open() -> i64`**：建立到当前靶机的持久 TCP 连接，返回：
+   ```json
+   { "ok": true, "handle": 1, "error": null }
+   ```
+2. **`env.host_tcp_send_recv(req_ptr, req_len) -> i64`**：在指定 `handle` 上继续发送并接收，**保持连接不断开**：
+   ```json
+   {
+     "handle": 1,
+     "send_utf8": "1\n",
+     "send_hex": null,
+     "read_until": ">>> ",
+     "read_timeout_ms": 2000,
+     "max_bytes": 16384
+   }
+   ```
+   - `read_until`（可选）：一旦收到包含该子串的数据立刻返回，无需等待 `read_timeout_ms` 超时。
+   - 返回：`{ "ok": true, "recv_utf8": "...", "recv_hex": "...", "eof": false, "error": null }`。
+3. **`env.host_tcp_close(handle: i32) -> i32`**：主动关闭连接句柄（返回 `1` 表示关闭成功）。
 
 > 完整调用示例见：`examples/target_http_tcp/src/lib.rs`。
 

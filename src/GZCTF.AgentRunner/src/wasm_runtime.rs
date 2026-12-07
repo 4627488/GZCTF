@@ -17,6 +17,7 @@ const DESCRIBE_FUEL: u64 = 50_000_000;
 const INVOKE_FUEL: u64 = 500_000_000;
 const MAX_OUTPUT_BYTES: usize = 32 * 1024; // 32 KB
 const MAX_HTTP_BODY_BYTES: usize = 64 * 1024; // 64 KB
+const MAX_TCP_SESSIONS: usize = 4;
 
 struct WasmState {
     wasi: WasiP1Ctx,
@@ -24,6 +25,8 @@ struct WasmState {
     allowed_target: Option<(String, u16)>,
     rt_handle: tokio::runtime::Handle,
     http_client: reqwest::Client,
+    tcp_sessions: HashMap<u32, TcpStream>,
+    next_tcp_handle: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -80,6 +83,37 @@ struct HostTcpResponse {
     ok: bool,
     recv_utf8: String,
     recv_hex: String,
+    error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct HostTcpOpenResponse {
+    ok: bool,
+    handle: u32,
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HostTcpSendRecvRequest {
+    handle: u32,
+    #[serde(default)]
+    send_utf8: Option<String>,
+    #[serde(default)]
+    send_hex: Option<String>,
+    #[serde(default = "default_tcp_timeout")]
+    read_timeout_ms: u64,
+    #[serde(default = "default_tcp_max_bytes")]
+    max_bytes: usize,
+    #[serde(default)]
+    read_until: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct HostTcpSendRecvResponse {
+    ok: bool,
+    recv_utf8: String,
+    recv_hex: String,
+    eof: bool,
     error: Option<String>,
 }
 
@@ -167,6 +201,61 @@ fn register_host_functions(linker: &mut Linker<WasmState>) -> Result<()> {
             };
             let json = serde_json::to_vec(&resp).unwrap_or_default();
             write_guest_bytes(&mut caller, &json).unwrap_or(0)
+        },
+    )?;
+
+    linker.func_wrap(
+        "env",
+        "host_tcp_open",
+        |mut caller: Caller<'_, WasmState>| -> i64 {
+            let resp = match execute_host_tcp_open(&mut caller) {
+                Ok(handle) => HostTcpOpenResponse {
+                    ok: true,
+                    handle,
+                    error: None,
+                },
+                Err(e) => HostTcpOpenResponse {
+                    ok: false,
+                    handle: 0,
+                    error: Some(e.to_string()),
+                },
+            };
+            let json = serde_json::to_vec(&resp).unwrap_or_default();
+            write_guest_bytes(&mut caller, &json).unwrap_or(0)
+        },
+    )?;
+
+    linker.func_wrap(
+        "env",
+        "host_tcp_send_recv",
+        |mut caller: Caller<'_, WasmState>, req_ptr: i32, req_len: i32| -> i64 {
+            let resp = match execute_host_tcp_send_recv(&mut caller, req_ptr, req_len) {
+                Ok(r) => r,
+                Err(e) => HostTcpSendRecvResponse {
+                    ok: false,
+                    recv_utf8: String::new(),
+                    recv_hex: String::new(),
+                    eof: false,
+                    error: Some(e.to_string()),
+                },
+            };
+            let json = serde_json::to_vec(&resp).unwrap_or_default();
+            write_guest_bytes(&mut caller, &json).unwrap_or(0)
+        },
+    )?;
+
+    linker.func_wrap(
+        "env",
+        "host_tcp_close",
+        |mut caller: Caller<'_, WasmState>, handle: i32| -> i32 {
+            if handle <= 0 {
+                return 0;
+            }
+            if caller.data_mut().tcp_sessions.remove(&(handle as u32)).is_some() {
+                1
+            } else {
+                0
+            }
         },
     )?;
 
@@ -308,6 +397,119 @@ fn execute_host_tcp(
     Ok(result)
 }
 
+fn execute_host_tcp_open(caller: &mut Caller<'_, WasmState>) -> Result<u32> {
+    if caller.data().tcp_sessions.len() >= MAX_TCP_SESSIONS {
+        return Err(anyhow!(
+            "Too many open TCP sessions (max {}). Close an existing handle with host_tcp_close first.",
+            MAX_TCP_SESSIONS
+        ));
+    }
+
+    let (host, port) = caller
+        .data()
+        .allowed_target
+        .clone()
+        .ok_or_else(|| anyhow!("No running challenge container target available. Call challenge_control(start_container) first."))?;
+
+    let rt = caller.data().rt_handle.clone();
+    let stream = rt.block_on(async move {
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            TcpStream::connect((host.as_str(), port)),
+        )
+        .await
+        .context("TCP connect timeout")?
+        .context("TCP connect failed")
+    })?;
+
+    let state = caller.data_mut();
+    let handle = state.next_tcp_handle;
+    state.next_tcp_handle = state.next_tcp_handle.saturating_add(1).max(1);
+    state.tcp_sessions.insert(handle, stream);
+    Ok(handle)
+}
+
+fn execute_host_tcp_send_recv(
+    caller: &mut Caller<'_, WasmState>,
+    req_ptr: i32,
+    req_len: i32,
+) -> Result<HostTcpSendRecvResponse> {
+    let req_str = read_guest_str(caller, req_ptr, req_len)?;
+    let req: HostTcpSendRecvRequest = serde_json::from_str(&req_str)?;
+
+    let payload: Vec<u8> = if let Some(h) = req.send_hex {
+        hex::decode(h.trim()).context("Invalid send_hex")?
+    } else if let Some(s) = req.send_utf8 {
+        s.into_bytes()
+    } else {
+        Vec::new()
+    };
+
+    let timeout_ms = req.read_timeout_ms.clamp(50, 10_000);
+    let max_bytes = req.max_bytes.clamp(1, MAX_HTTP_BODY_BYTES);
+    let until_bytes = req
+        .read_until
+        .filter(|s| !s.is_empty())
+        .map(|s| s.into_bytes());
+
+    let rt = caller.data().rt_handle.clone();
+    let mut stream = caller
+        .data_mut()
+        .tcp_sessions
+        .remove(&req.handle)
+        .ok_or_else(|| anyhow!("Invalid or closed TCP handle {}", req.handle))?;
+
+    let io_res = rt.block_on(async move {
+        if !payload.is_empty() {
+            stream.write_all(&payload).await?;
+            stream.flush().await?;
+        }
+
+        let mut received = Vec::new();
+        let mut buf = [0u8; 4096];
+        let mut eof = false;
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
+
+        while received.len() < max_bytes {
+            if let Some(ref needle) = until_bytes {
+                if received.windows(needle.len()).any(|w| w == needle.as_slice()) {
+                    break;
+                }
+            }
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(remaining, stream.read(&mut buf)).await {
+                Ok(Ok(0)) => {
+                    eof = true;
+                    break;
+                }
+                Ok(Ok(n)) => {
+                    let take = (max_bytes - received.len()).min(n);
+                    received.extend_from_slice(&buf[..take]);
+                }
+                Ok(Err(e)) => return Err(anyhow!("TCP read error: {}", e)),
+                Err(_) => break,
+            }
+        }
+
+        Ok::<(TcpStream, Vec<u8>, bool), anyhow::Error>((stream, received, eof))
+    })?;
+
+    let (stream, received, eof) = io_res;
+    if !eof {
+        caller.data_mut().tcp_sessions.insert(req.handle, stream);
+    }
+    Ok(HostTcpSendRecvResponse {
+        ok: true,
+        recv_utf8: String::from_utf8_lossy(&received).to_string(),
+        recv_hex: hex::encode(&received),
+        eof,
+        error: None,
+    })
+}
+
 /// Validates a WASM tool binary and invokes its exported `describe() -> i64` (packed ptr<<32 | len).
 pub fn describe_wasm(wasm_bytes: &[u8], rt_handle: tokio::runtime::Handle) -> Result<WasmDescribeResponse> {
     let engine = create_engine()?;
@@ -326,6 +528,8 @@ pub fn describe_wasm(wasm_bytes: &[u8], rt_handle: tokio::runtime::Handle) -> Re
             allowed_target: None,
             rt_handle,
             http_client: reqwest::Client::new(),
+            tcp_sessions: HashMap::new(),
+            next_tcp_handle: 1,
         },
     );
     store.limiter(|s| &mut s.limits);
@@ -399,6 +603,8 @@ pub fn invoke_wasm(
             allowed_target,
             rt_handle,
             http_client: reqwest::Client::new(),
+            tcp_sessions: HashMap::new(),
+            next_tcp_handle: 1,
         },
     );
     store.limiter(|s| &mut s.limits);
