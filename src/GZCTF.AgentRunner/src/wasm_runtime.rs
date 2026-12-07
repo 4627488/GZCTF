@@ -19,10 +19,110 @@ const MAX_OUTPUT_BYTES: usize = 32 * 1024; // 32 KB
 const MAX_HTTP_BODY_BYTES: usize = 64 * 1024; // 64 KB
 const MAX_TCP_SESSIONS: usize = 4;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AllowedOrigin {
+    pub scheme: Option<String>,
+    pub host: String,
+    pub port: Option<u16>,
+}
+
+impl AllowedOrigin {
+    pub fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim().trim_end_matches('/');
+        if trimmed.is_empty() {
+            return None;
+        }
+
+        if trimmed.contains("://") {
+            let url = reqwest::Url::parse(trimmed).ok()?;
+            let scheme = url.scheme().to_ascii_lowercase();
+            if scheme != "http" && scheme != "https" {
+                return None;
+            }
+            if !url.username().is_empty() || url.password().is_some() {
+                return None;
+            }
+            let host = url.host_str()?.to_ascii_lowercase();
+            let port = url.port_or_known_default();
+            Some(Self {
+                scheme: Some(scheme),
+                host,
+                port,
+            })
+        } else {
+            let probe = format!("https://{}", trimmed);
+            let url = reqwest::Url::parse(&probe).ok()?;
+            if !url.username().is_empty()
+                || url.password().is_some()
+                || url.path() != "/"
+                || url.query().is_some()
+                || url.fragment().is_some()
+            {
+                return None;
+            }
+            let host = url.host_str()?.to_ascii_lowercase();
+            Some(Self {
+                scheme: None,
+                host,
+                port: url.port(),
+            })
+        }
+    }
+
+    pub fn matches(&self, url: &reqwest::Url) -> bool {
+        let scheme = url.scheme();
+        if scheme != "http" && scheme != "https" {
+            return false;
+        }
+        if !url.username().is_empty() || url.password().is_some() {
+            return false;
+        }
+        let Some(host) = url.host_str() else {
+            return false;
+        };
+        if !host.eq_ignore_ascii_case(&self.host) {
+            return false;
+        }
+        if let Some(ref allowed_scheme) = self.scheme {
+            if !scheme.eq_ignore_ascii_case(allowed_scheme) {
+                return false;
+            }
+        }
+        match self.port {
+            Some(p) => url.port_or_known_default() == Some(p),
+            None => url.port().is_none() || url.port() == url.port_or_known_default(),
+        }
+    }
+
+    pub fn default_base_url(&self) -> String {
+        let scheme = self.scheme.as_deref().unwrap_or("https");
+        let default_port = if scheme == "http" { 80 } else { 443 };
+        match self.port {
+            Some(p) if p != default_port => format!("{}://{}:{}", scheme, self.host, p),
+            _ => format!("{}://{}", scheme, self.host),
+        }
+    }
+}
+
+pub fn parse_allowed_origins(raw: &[String]) -> Vec<AllowedOrigin> {
+    raw.iter()
+        .filter_map(|s| AllowedOrigin::parse(s))
+        .collect()
+}
+
+fn build_sandbox_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+}
+
 struct WasmState {
     wasi: WasiP1Ctx,
     limits: StoreLimits,
     allowed_target: Option<(String, u16)>,
+    allowed_origins: Vec<AllowedOrigin>,
     rt_handle: tokio::runtime::Handle,
     http_client: reqwest::Client,
     tcp_sessions: HashMap<u32, TcpStream>,
@@ -33,6 +133,8 @@ struct WasmState {
 struct HostHttpRequest {
     #[serde(default = "default_method")]
     method: String,
+    #[serde(default)]
+    url: Option<String>,
     #[serde(default = "default_path")]
     path: String,
     #[serde(default)]
@@ -262,6 +364,78 @@ fn register_host_functions(linker: &mut Linker<WasmState>) -> Result<()> {
     Ok(())
 }
 
+fn resolve_http_url(
+    req: &HostHttpRequest,
+    allowed_target: &Option<(String, u16)>,
+    allowed_origins: &[AllowedOrigin],
+) -> Result<String> {
+    let explicit_url = req
+        .url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            let p = req.path.trim();
+            if p.starts_with("http://") || p.starts_with("https://") {
+                Some(p)
+            } else {
+                None
+            }
+        });
+
+    if let Some(raw_url) = explicit_url {
+        let parsed = reqwest::Url::parse(raw_url).context("Invalid HTTP URL")?;
+        if parsed.scheme() != "http" && parsed.scheme() != "https" {
+            return Err(anyhow!("Only http:// and https:// URLs are allowed"));
+        }
+        if !parsed.username().is_empty() || parsed.password().is_some() {
+            return Err(anyhow!("URLs with embedded credentials are not allowed"));
+        }
+        let origin_allowed = allowed_origins.iter().any(|o| o.matches(&parsed));
+        let container_allowed = allowed_target.as_ref().is_some_and(|(h, p)| {
+            parsed.scheme() == "http"
+                && parsed.host_str().is_some_and(|uh| uh.eq_ignore_ascii_case(h))
+                && parsed.port_or_known_default() == Some(*p)
+        });
+        if !origin_allowed && !container_allowed {
+            return Err(anyhow!(
+                "Target URL '{}' is not in this challenge's allowed origins list",
+                parsed
+            ));
+        }
+        return Ok(parsed.to_string());
+    }
+
+    let path = if req.path.starts_with('/') {
+        req.path.clone()
+    } else {
+        format!("/{}", req.path)
+    };
+    if path.contains("://") || path.starts_with("//") {
+        return Err(anyhow!(
+            "Path must be a relative path (or pass an allowed full http(s):// URL in 'url')"
+        ));
+    }
+
+    if let Some((host, port)) = allowed_target {
+        return Ok(format!("http://{}:{}{}", host, port, path));
+    }
+
+    if allowed_origins.len() == 1 {
+        return Ok(format!("{}{}", allowed_origins[0].default_base_url(), path));
+    }
+
+    if allowed_origins.len() > 1 {
+        return Err(anyhow!(
+            "Multiple allowed origins are configured for this challenge; specify the full 'url' field."
+        ));
+    }
+
+    Err(anyhow!(
+        "No running challenge container target or allowed external origin available. Call challenge_control(start_container) first."
+    ))
+}
+
 fn execute_host_http(
     caller: &mut Caller<'_, WasmState>,
     req_ptr: i32,
@@ -270,22 +444,12 @@ fn execute_host_http(
     let req_str = read_guest_str(caller, req_ptr, req_len)?;
     let req: HostHttpRequest = serde_json::from_str(&req_str)?;
 
-    let (host, port) = caller
-        .data()
-        .allowed_target
-        .clone()
-        .ok_or_else(|| anyhow!("No running challenge container target available. Call challenge_control(start_container) first."))?;
+    let url = resolve_http_url(
+        &req,
+        &caller.data().allowed_target,
+        &caller.data().allowed_origins,
+    )?;
 
-    let path = if req.path.starts_with('/') {
-        req.path
-    } else {
-        format!("/{}", req.path)
-    };
-    if path.contains("://") || path.starts_with("//") {
-        return Err(anyhow!("Path must be a relative path on the challenge container"));
-    }
-
-    let url = format!("http://{}:{}{}", host, port, path);
     let method = reqwest::Method::from_bytes(req.method.to_uppercase().as_bytes())
         .context("Invalid HTTP method")?;
 
@@ -327,6 +491,44 @@ fn execute_host_http(
     Ok(result)
 }
 
+async fn read_tcp_with_limits(
+    stream: &mut TcpStream,
+    max_bytes: usize,
+    timeout_ms: u64,
+    until_bytes: Option<&[u8]>,
+) -> Result<(Vec<u8>, bool)> {
+    let mut received = Vec::new();
+    let mut buf = [0u8; 4096];
+    let mut eof = false;
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
+
+    while received.len() < max_bytes {
+        if let Some(needle) = until_bytes {
+            if received.windows(needle.len()).any(|w| w == needle) {
+                break;
+            }
+        }
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let to_read = (max_bytes - received.len()).min(buf.len());
+        match tokio::time::timeout(remaining, stream.read(&mut buf[..to_read])).await {
+            Ok(Ok(0)) => {
+                eof = true;
+                break;
+            }
+            Ok(Ok(n)) => {
+                received.extend_from_slice(&buf[..n]);
+            }
+            Ok(Err(e)) => return Err(anyhow!("TCP read error: {}", e)),
+            Err(_) => break,
+        }
+    }
+
+    Ok((received, eof))
+}
+
 fn execute_host_tcp(
     caller: &mut Caller<'_, WasmState>,
     req_ptr: i32,
@@ -366,25 +568,7 @@ fn execute_host_tcp(
             stream.flush().await?;
         }
 
-        let mut received = Vec::new();
-        let mut buf = [0u8; 4096];
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
-
-        while received.len() < max_bytes {
-            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-            if remaining.is_zero() {
-                break;
-            }
-            match tokio::time::timeout(remaining, stream.read(&mut buf)).await {
-                Ok(Ok(0)) => break,
-                Ok(Ok(n)) => {
-                    let take = (max_bytes - received.len()).min(n);
-                    received.extend_from_slice(&buf[..take]);
-                }
-                Ok(Err(e)) => return Err(anyhow!("TCP read error: {}", e)),
-                Err(_) => break,
-            }
-        }
+        let (received, _) = read_tcp_with_limits(&mut stream, max_bytes, timeout_ms, None).await?;
 
         Ok::<HostTcpResponse, anyhow::Error>(HostTcpResponse {
             ok: true,
@@ -465,34 +649,8 @@ fn execute_host_tcp_send_recv(
             stream.flush().await?;
         }
 
-        let mut received = Vec::new();
-        let mut buf = [0u8; 4096];
-        let mut eof = false;
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
-
-        while received.len() < max_bytes {
-            if let Some(ref needle) = until_bytes {
-                if received.windows(needle.len()).any(|w| w == needle.as_slice()) {
-                    break;
-                }
-            }
-            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-            if remaining.is_zero() {
-                break;
-            }
-            match tokio::time::timeout(remaining, stream.read(&mut buf)).await {
-                Ok(Ok(0)) => {
-                    eof = true;
-                    break;
-                }
-                Ok(Ok(n)) => {
-                    let take = (max_bytes - received.len()).min(n);
-                    received.extend_from_slice(&buf[..take]);
-                }
-                Ok(Err(e)) => return Err(anyhow!("TCP read error: {}", e)),
-                Err(_) => break,
-            }
-        }
+        let (received, eof) =
+            read_tcp_with_limits(&mut stream, max_bytes, timeout_ms, until_bytes.as_deref()).await?;
 
         Ok::<(TcpStream, Vec<u8>, bool), anyhow::Error>((stream, received, eof))
     })?;
@@ -526,8 +684,9 @@ pub fn describe_wasm(wasm_bytes: &[u8], rt_handle: tokio::runtime::Handle) -> Re
             wasi,
             limits,
             allowed_target: None,
+            allowed_origins: Vec::new(),
             rt_handle,
-            http_client: reqwest::Client::new(),
+            http_client: build_sandbox_http_client(),
             tcp_sessions: HashMap::new(),
             next_tcp_handle: 1,
         },
@@ -579,6 +738,7 @@ pub fn invoke_wasm(
     args_json: &str,
     attachments_dir: Option<&Path>,
     allowed_target: Option<(String, u16)>,
+    allowed_origins: Vec<AllowedOrigin>,
     rt_handle: tokio::runtime::Handle,
     fuel_limit: u64,
 ) -> Result<String> {
@@ -601,8 +761,9 @@ pub fn invoke_wasm(
             wasi,
             limits,
             allowed_target,
+            allowed_origins,
             rt_handle,
-            http_client: reqwest::Client::new(),
+            http_client: build_sandbox_http_client(),
             tcp_sessions: HashMap::new(),
             next_tcp_handle: 1,
         },
@@ -642,4 +803,159 @@ pub fn invoke_wasm(
         output.push_str("\n...[truncated]");
     }
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk_req(url: Option<&str>, path: &str) -> HostHttpRequest {
+        HostHttpRequest {
+            method: "GET".to_string(),
+            url: url.map(str::to_string),
+            path: path.to_string(),
+            headers: HashMap::new(),
+            body: None,
+        }
+    }
+
+    #[test]
+    fn explicit_https_origin_matching() {
+        let origins = parse_allowed_origins(&["https://kube-maze.cafebabe.top/".to_string()]);
+        assert_eq!(origins.len(), 1);
+
+        let ok = resolve_http_url(
+            &mk_req(
+                Some("https://kube-maze.cafebabe.top/api/v1/namespaces/alpha/configmaps/log-t01-0"),
+                "/",
+            ),
+            &None,
+            &origins,
+        );
+        assert!(ok.is_ok());
+
+        // Scheme mismatch rejected
+        assert!(resolve_http_url(
+            &mk_req(Some("http://kube-maze.cafebabe.top/api/v1"), "/"),
+            &None,
+            &origins,
+        )
+        .is_err());
+
+        // Sibling subdomain rejected
+        assert!(resolve_http_url(
+            &mk_req(Some("https://ctf.cafebabe.top/"), "/"),
+            &None,
+            &origins,
+        )
+        .is_err());
+
+        // Custom port rejected
+        assert!(resolve_http_url(
+            &mk_req(Some("https://kube-maze.cafebabe.top:8443/"), "/"),
+            &None,
+            &origins,
+        )
+        .is_err());
+
+        // Embedded credentials rejected
+        assert!(resolve_http_url(
+            &mk_req(Some("https://user@kube-maze.cafebabe.top/"), "/"),
+            &None,
+            &origins,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn bare_domain_and_relative_path_fallback() {
+        let origins = parse_allowed_origins(&["kube-maze.cafebabe.top".to_string()]);
+        assert_eq!(origins.len(), 1);
+
+        // Relative path automatically targets the single allowed origin over HTTPS
+        let resolved = resolve_http_url(
+            &mk_req(None, "/api/v1/namespaces/alpha/configmaps/log-t01-0"),
+            &None,
+            &origins,
+        )
+        .unwrap();
+        assert_eq!(
+            resolved,
+            "https://kube-maze.cafebabe.top/api/v1/namespaces/alpha/configmaps/log-t01-0"
+        );
+
+        // Full URL in path also works if allowed
+        let resolved_in_path = resolve_http_url(
+            &mk_req(None, "https://kube-maze.cafebabe.top/api/v1"),
+            &None,
+            &origins,
+        )
+        .unwrap();
+        assert_eq!(resolved_in_path, "https://kube-maze.cafebabe.top/api/v1");
+
+        // Dynamic container takes priority for relative path when running
+        let target = Some(("10.42.0.15".to_string(), 8080));
+        let container_url = resolve_http_url(&mk_req(None, "/index"), &target, &origins).unwrap();
+        assert_eq!(container_url, "http://10.42.0.15:8080/index");
+    }
+
+    #[test]
+    fn multiple_origins_require_explicit_url() {
+        let origins = parse_allowed_origins(&[
+            "https://a.example.com".to_string(),
+            "https://b.example.com".to_string(),
+        ]);
+        assert!(resolve_http_url(&mk_req(None, "/test"), &None, &origins).is_err());
+        assert!(resolve_http_url(
+            &mk_req(Some("https://b.example.com/test"), "/"),
+            &None,
+            &origins
+        )
+        .is_ok());
+    }
+
+    #[tokio::test]
+    async fn persistent_tcp_read_does_not_drop_excess_bytes() {
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let header = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n"; // 40 bytes
+        let body: Vec<u8> = (0u8..100u8).collect();
+        let mut expected = Vec::new();
+        expected.extend_from_slice(header);
+        expected.extend_from_slice(&body);
+        let expected_clone = expected.clone();
+
+        let server = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            sock.write_all(&expected_clone).await.unwrap();
+            sock.shutdown().await.unwrap();
+        });
+
+        let mut client = TcpStream::connect(addr).await.unwrap();
+        // First read: max_bytes = 64 (header 40 bytes + first 24 bytes of body)
+        let (chunk1, eof1) = read_tcp_with_limits(&mut client, 64, 1000, None).await.unwrap();
+        assert_eq!(chunk1.len(), 64);
+        assert!(!eof1);
+
+        // Second read: max_bytes = 50 (next 50 bytes of body)
+        let (chunk2, eof2) = read_tcp_with_limits(&mut client, 50, 1000, None).await.unwrap();
+        assert_eq!(chunk2.len(), 50);
+        assert!(!eof2);
+
+        // Third read: remaining 26 bytes + EOF
+        let (chunk3, eof3) = read_tcp_with_limits(&mut client, 64, 1000, None).await.unwrap();
+        assert_eq!(chunk3.len(), 26);
+        assert!(eof3);
+
+        let mut combined = Vec::new();
+        combined.extend_from_slice(&chunk1);
+        combined.extend_from_slice(&chunk2);
+        combined.extend_from_slice(&chunk3);
+        assert_eq!(combined, expected);
+
+        server.await.unwrap();
+    }
 }

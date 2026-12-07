@@ -20,7 +20,7 @@
 | 单次调用超时 | 约 **20 秒**（防止死循环） |
 | 输出长度上限 | `invoke()` 返回结果最大 **32 KB**（超出会被截断） |
 | 文件系统权限 | 仅挂载当前题目的附件目录至只读路径 `/attachments`（不可写、不可访问宿主机其他路径） |
-| 网络访问权限 | **默认无公网/内网 Socket 权限**；仅可通过宿主函数访问**当前题目已启动的动态靶机容器**（由 Runner 内部直通白名单强制绑定） |
+| 网络访问权限 | **默认无公网/内网 Socket 权限**；仅可通过宿主函数访问**当前题目已启动的动态靶机容器**，或**题目管理员显式放行的外部 HTTP/HTTPS 域名（`allowed_origins`）**（由 Runner 白名单强制绑定且禁止重定向逃逸） |
 
 ---
 
@@ -89,22 +89,24 @@ extern "C" {
 ```
 
 ### 4.1 `env.host_http_request(req_ptr, req_len) -> i64`
-向当前题目动态容器发起 HTTP 请求（单次超时 10s，响应体最大 64 KB）。
+向当前题目动态容器或题目放行的外部域名（`allowed_origins`）发起 HTTP/HTTPS 请求（单次超时 10s，响应体最大 64 KB，不自动跟随 30x 重定向）。
 
 **请求 JSON**：
 ```json
 {
   "method": "POST",
+  "url": "https://kube-maze.cafebabe.top/api/v1/namespaces/alpha/configmaps/log-t01-0",
   "path": "/api/login?debug=1",
   "headers": {
     "Content-Type": "application/json",
-    "Cookie": "session=abc"
+    "Authorization": "Bearer <token>"
   },
   "body": "{\"user\":\"admin\"}"
 }
 ```
 - `method`：默认 `"GET"`。
-- `path`：必须为相对路径（如 `"/"`、`"/upload"`），禁止包含协议头（`http://` 等）。
+- `url`：可选，完整的 `http://` 或 `https://` URL，须命中当前题目 `challenge_control(action="get_info")` 返回的 `allowed_origins` 白名单。
+- `path`：相对路径（如 `"/"`、`"/api/v1/..."`）。当题目有运行中的动态容器时路由至容器；无容器且题目仅放行单个外部域名时，自动拼接到该放行域名。
 - `headers`：可选键值对。
 - `body`：可选字符串请求体。
 

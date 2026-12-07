@@ -1427,6 +1427,8 @@ export interface ChallengeInfoModel {
   agentMaxTotalTokens?: number;
   /** Maximum Wasmtime fuel per tool call in millions (0 = default 500M) */
   agentWasmFuelMillions?: number;
+  /** Comma/newline-separated allowed external HTTP/HTTPS origins or hostnames for Agent WASM tools */
+  agentAllowedOrigins?: string | null;
 }
 
 /** Challenge update information (Edit) */
@@ -1455,6 +1457,8 @@ export interface ChallengeUpdateModel {
   agentMaxTotalTokens?: number | null;
   /** Maximum Wasmtime fuel per tool call in millions (0 = default 500M) */
   agentWasmFuelMillions?: number | null;
+  /** Comma/newline-separated allowed external HTTP/HTTPS origins or hostnames for Agent WASM tools */
+  agentAllowedOrigins?: string | null;
   /** Unified file name */
   fileName?: string | null;
   /**

@@ -44,7 +44,7 @@ pub extern "C" fn alloc(len: i32) -> i32 {
 pub extern "C" fn describe() -> i64 {
     let schema = r#"{
         "name": "target_request",
-        "description": "Send an HTTP request or raw TCP payload to the current challenge's running dynamic container. Call challenge_control(action='start_container') first.",
+        "description": "Send an HTTP/HTTPS request or raw TCP payload to the current challenge's running dynamic container or allowed external origins (from challenge_control get_info).",
         "parameters": {
             "type": "object",
             "properties": {
@@ -57,9 +57,13 @@ pub extern "C" fn describe() -> i64 {
                     "type": "string",
                     "description": "HTTP method (GET, POST, PUT, etc.), used when protocol='http'"
                 },
+                "url": {
+                    "type": "string",
+                    "description": "Optional full http(s):// URL matching the challenge's allowed_origins"
+                },
                 "path": {
                     "type": "string",
-                    "description": "Relative HTTP path starting with '/', e.g. '/index.php?id=1'"
+                    "description": "Relative HTTP path starting with '/', e.g. '/index.php?id=1' (defaults to dynamic container or single allowed origin)"
                 },
                 "headers": {
                     "type": "object",

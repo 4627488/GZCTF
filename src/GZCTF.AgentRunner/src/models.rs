@@ -36,6 +36,8 @@ pub struct StartRunRequest {
     pub max_total_tokens: i32,
     #[serde(default)]
     pub wasm_fuel_millions: u32,
+    #[serde(default)]
+    pub allowed_origins: Vec<String>,
     pub has_attachment: bool,
     pub attachment_file_name: Option<String>,
     pub attachment_url: Option<String>,
@@ -84,6 +86,8 @@ pub struct ChallengeActionResponse {
     pub target_host: Option<String>,
     pub target_port: Option<u16>,
     pub container_entry: Option<String>,
+    #[serde(default)]
+    pub allowed_origins: Vec<String>,
     pub attachment_file_name: Option<String>,
 }
 

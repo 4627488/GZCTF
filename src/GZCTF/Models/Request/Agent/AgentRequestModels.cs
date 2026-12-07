@@ -201,6 +201,9 @@ public class RunnerStartRunRequest
     [JsonPropertyName("wasm_fuel_millions")]
     public int WasmFuelMillions { get; set; }
 
+    [JsonPropertyName("allowed_origins")]
+    public List<string> AllowedOrigins { get; set; } = [];
+
     [JsonPropertyName("has_attachment")]
     public bool HasAttachment { get; set; }
 
@@ -302,6 +305,9 @@ public class RunnerChallengeActionResponse
 
     [JsonPropertyName("container_entry")]
     public string? ContainerEntry { get; set; }
+
+    [JsonPropertyName("allowed_origins")]
+    public List<string> AllowedOrigins { get; set; } = [];
 
     [JsonPropertyName("attachment_file_name")]
     public string? AttachmentFileName { get; set; }

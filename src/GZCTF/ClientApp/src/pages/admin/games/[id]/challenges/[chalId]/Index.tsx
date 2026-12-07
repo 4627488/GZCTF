@@ -601,6 +601,14 @@ const GameChallengeEdit: FC = () => {
             }}
           />
         </Group>
+        <TextInput
+          label="Agent 放行外部域名 / Origin"
+          description="允许 Agent WASM 工具通过 host_http_request 访问的外部域名或 Origin（多个用逗号分隔，例如 https://kube-maze.cafebabe.top）"
+          placeholder="例如 https://kube-maze.cafebabe.top（留空表示仅限动态靶机容器）"
+          disabled={disabled}
+          value={challengeInfo?.agentAllowedOrigins ?? ''}
+          onChange={(e) => setChallengeInfo({ ...challengeInfo, agentAllowedOrigins: e.target.value })}
+        />
         {type === ChallengeType.DynamicAttachment && (
           <TextInput
             label={t('admin.content.games.challenges.attachment_name.label')}

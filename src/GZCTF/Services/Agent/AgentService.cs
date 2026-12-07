@@ -301,16 +301,19 @@ public class AgentService(
 
         var maxTotalTokens = challenge.AgentMaxTotalTokens;
         var wasmFuelMillions = challenge.AgentWasmFuelMillions;
-        if ((maxTotalTokens <= 0 || wasmFuelMillions <= 0) && challenge.SourceChallengeId is int srcChalId)
+        var allowedOriginsRaw = challenge.AgentAllowedOrigins;
+        if ((maxTotalTokens <= 0 || wasmFuelMillions <= 0 || string.IsNullOrWhiteSpace(allowedOriginsRaw))
+            && challenge.SourceChallengeId is int srcChalId)
         {
             var srcLimits = await dbContext.GameChallenges.AsNoTracking()
                 .Where(c => c.Id == srcChalId)
-                .Select(c => new { c.AgentMaxTotalTokens, c.AgentWasmFuelMillions })
+                .Select(c => new { c.AgentMaxTotalTokens, c.AgentWasmFuelMillions, c.AgentAllowedOrigins })
                 .FirstOrDefaultAsync(token);
             if (srcLimits is not null)
             {
                 if (maxTotalTokens <= 0) maxTotalTokens = srcLimits.AgentMaxTotalTokens;
                 if (wasmFuelMillions <= 0) wasmFuelMillions = srcLimits.AgentWasmFuelMillions;
+                if (string.IsNullOrWhiteSpace(allowedOriginsRaw)) allowedOriginsRaw = srcLimits.AgentAllowedOrigins;
             }
         }
 
@@ -328,6 +331,7 @@ public class AgentService(
             TimeoutSeconds = p.RunTimeoutSeconds,
             MaxTotalTokens = maxTotalTokens,
             WasmFuelMillions = wasmFuelMillions,
+            AllowedOrigins = ParseAllowedOrigins(allowedOriginsRaw),
             HasAttachment = hasLocalAttachment,
             AttachmentFileName = hasLocalAttachment ? (challenge.FileName ?? attachment!.LocalFile!.Name) : null,
             AttachmentUrl = hasLocalAttachment ? $"{callbackBase}/api/internal/agent/runs/{run.Id}/attachment" : null,
@@ -510,13 +514,23 @@ public class AgentService(
         if (instance is null)
             return new() { Ok = false, Message = "Challenge instance not found." };
 
+        var allowedOriginsRaw = instance.Challenge.AgentAllowedOrigins;
+        if (string.IsNullOrWhiteSpace(allowedOriginsRaw) && instance.Challenge.SourceChallengeId is int srcChalId)
+        {
+            allowedOriginsRaw = await dbContext.GameChallenges.AsNoTracking()
+                .Where(c => c.Id == srcChalId)
+                .Select(c => c.AgentAllowedOrigins)
+                .FirstOrDefaultAsync(token);
+        }
+        var allowedOrigins = ParseAllowedOrigins(allowedOriginsRaw);
+
         var action = req.Action.Trim().ToLowerInvariant();
         string message = "OK";
 
         if (action == "start_container")
         {
             if (!instance.Challenge.Type.IsContainer())
-                return BuildChallengeResponse(instance, false, "This challenge does not have a container.");
+                return BuildChallengeResponse(instance, false, "This challenge does not have a container.", allowedOrigins);
 
             if (instance.Container is { Status: ContainerStatus.Running })
             {
@@ -532,7 +546,7 @@ public class AgentService(
                     instance, run.Participation.Team, user, run.Participation.Game, token);
 
                 if (status != TaskStatus.Success || container is null)
-                    return BuildChallengeResponse(instance, false, $"Failed to start container ({status}).");
+                    return BuildChallengeResponse(instance, false, $"Failed to start container ({status}).", allowedOrigins);
 
                 instance.Container = container;
                 message = "Container started successfully.";
@@ -554,17 +568,34 @@ public class AgentService(
         else if (action == "renew_container")
         {
             if (instance.Container is null)
-                return BuildChallengeResponse(instance, false, "No running container to renew.");
+                return BuildChallengeResponse(instance, false, "No running container to renew.", allowedOrigins);
 
             await containerRepository.ExtendLifetime(instance.Container, TimeSpan.FromMinutes(30), token);
             message = "Container lifetime extended.";
         }
 
-        return BuildChallengeResponse(instance, true, message);
+        return BuildChallengeResponse(instance, true, message, allowedOrigins);
+    }
+
+    private static List<string> ParseAllowedOrigins(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return [];
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+        foreach (var part in raw.Split([',', ';', '\r', '\n', ' ', '\t'],
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var normalized = part.TrimEnd('/');
+            if (normalized.Length > 0 && seen.Add(normalized))
+                result.Add(normalized);
+        }
+        return result;
     }
 
     private static RunnerChallengeActionResponse BuildChallengeResponse(
-        GameInstance instance, bool ok, string message)
+        GameInstance instance, bool ok, string message, List<string> allowedOrigins)
     {
         var container = instance.Container;
         var running = container is { Status: ContainerStatus.Running };
@@ -586,6 +617,7 @@ public class AgentService(
             TargetHost = targetHost,
             TargetPort = targetPort,
             ContainerEntry = running ? "sandbox://target" : null,
+            AllowedOrigins = allowedOrigins,
             AttachmentFileName = instance.Attachment?.LocalFile is not null
                 ? (instance.Challenge.FileName ?? instance.Attachment.LocalFile.Name)
                 : null

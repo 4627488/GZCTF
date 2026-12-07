@@ -237,6 +237,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
     ];
 
     let mut allowed_target: Option<(String, u16)> = None;
+    let mut allowed_origins = wasm_runtime::parse_allowed_origins(&req.allowed_origins);
     let llm_url = format!("{}/chat/completions", req.llm_base_url.trim_end_matches('/'));
     let model_lower = req.llm_model.to_lowercase();
     // Both deepseek-flash (default thinking enabled) and deepseek-v4-pro run in Thinking Mode
@@ -743,6 +744,10 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                                     } else {
                                         allowed_target = None;
                                     }
+                                    if !info.allowed_origins.is_empty() {
+                                        allowed_origins =
+                                            wasm_runtime::parse_allowed_origins(&info.allowed_origins);
+                                    }
                                     serde_json::to_string_pretty(&info).unwrap_or_default()
                                 }
                                 Err(e) => format!(
@@ -819,6 +824,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                         let args_str = tc.arguments.clone();
                         let att_dir = attachments_path.clone();
                         let target = allowed_target.clone();
+                        let origins = allowed_origins.clone();
                         let rt_handle = tokio::runtime::Handle::current();
 
                         let wasm_fuel_limit = if req.wasm_fuel_millions > 0 {
@@ -835,6 +841,7 @@ pub async fn execute_run(req: StartRunRequest, runner_secret: String, cancel: Ca
                                     &args_str,
                                     att_dir.as_deref(),
                                     target,
+                                    origins,
                                     rt_handle,
                                     wasm_fuel_limit,
                                 )

@@ -82,6 +82,8 @@ public class GameChallenge : Challenge
         SubmissionLimit = model.SubmissionLimit ?? SubmissionLimit;
         AgentMaxTotalTokens = model.AgentMaxTotalTokens ?? AgentMaxTotalTokens;
         AgentWasmFuelMillions = model.AgentWasmFuelMillions ?? AgentWasmFuelMillions;
+        if (model.AgentAllowedOrigins is { } origins)
+            AgentAllowedOrigins = string.IsNullOrWhiteSpace(origins) ? null : origins.Trim();
 
         // isEnabled should be updated alone
         IsEnabled = model.IsEnabled ?? IsEnabled;
@@ -119,6 +121,13 @@ public class GameChallenge : Challenge
     public int AgentWasmFuelMillions { get; set; }
 
     /// <summary>
+    /// Comma/newline-separated allowed external HTTP/HTTPS origins or hostnames for Agent WASM tools
+    /// (e.g. "https://kube-maze.cafebabe.top" or "kube-maze.cafebabe.top")
+    /// </summary>
+    [MaxLength(2048)]
+    public string? AgentAllowedOrigins { get; set; }
+
+    /// <summary>
     /// Source challenge ID when this challenge is an Agent-only mirror
     /// </summary>
     public int? SourceChallengeId { get; set; }
@@ -144,6 +153,7 @@ public class GameChallenge : Challenge
         SubmissionLimit = source.SubmissionLimit;
         AgentMaxTotalTokens = source.AgentMaxTotalTokens;
         AgentWasmFuelMillions = source.AgentWasmFuelMillions;
+        AgentAllowedOrigins = source.AgentAllowedOrigins;
         ContainerImage = source.ContainerImage;
         MemoryLimit = source.MemoryLimit;
         StorageLimit = source.StorageLimit;

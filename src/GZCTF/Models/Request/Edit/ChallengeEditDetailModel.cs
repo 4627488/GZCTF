@@ -191,6 +191,11 @@ public class ChallengeEditDetailModel
     /// </summary>
     public int AgentWasmFuelMillions { get; set; }
 
+    /// <summary>
+    /// Comma/newline-separated allowed external HTTP/HTTPS origins or hostnames for Agent WASM tools
+    /// </summary>
+    public string? AgentAllowedOrigins { get; set; }
+
     internal static ChallengeEditDetailModel FromChallenge(GameChallenge chal) =>
         new()
         {
@@ -220,6 +225,7 @@ public class ChallengeEditDetailModel
             AgentMirrorChallengeId = chal.AgentMirrorChallenge?.Id,
             AgentMaxTotalTokens = chal.AgentMaxTotalTokens,
             AgentWasmFuelMillions = chal.AgentWasmFuelMillions,
+            AgentAllowedOrigins = chal.AgentAllowedOrigins,
             FileName = chal.FileName,
             Attachment = chal.Attachment,
             SubmissionLimit = chal.SubmissionLimit,

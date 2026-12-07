@@ -62,6 +62,12 @@ public class ChallengeUpdateModel
     public int? AgentWasmFuelMillions { get; set; }
 
     /// <summary>
+    /// Comma/newline-separated allowed external HTTP/HTTPS origins or hostnames for Agent WASM tools
+    /// </summary>
+    [MaxLength(2048)]
+    public string? AgentAllowedOrigins { get; set; }
+
+    /// <summary>
     /// Unified file name
     /// </summary>
     public string? FileName { get; set; }
